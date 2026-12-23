@@ -78,6 +78,7 @@ pub struct Ui {
     /// Slider being dragged: by the number or by the knob, start height, value at the start.
     /// Knob being turned, and the page of the panel that is open.
     knob: Option<u8>, tab: u8, /** finger on the screen: its id and what it touched first */ finger: Option<(u64, u16)>, shift: bool, focus: bool,
+    /** the tone slider: when it was last touched, how visible it is now, and when that was last worked out */ slider_at: Cell<Instant>, slider_a: Cell<f32>, slider_seen: Cell<Instant>,
     /// Test runs only: pictures still to take, as (value or reset, file), and when to take the next.
     steps: Vec<String>, step_at: Instant, page: Option<String>, shoot: Option<String>,
     page_out: Sender<Page>, watcher: Watcher, frame: u32, live: Option<Live>, live_at: Instant, access: Access, access_at: Instant,
@@ -92,7 +93,7 @@ pub struct Ui {
 impl Ui {
     pub fn new(s: Arc<Shared>, t: Tokens, say: Sender<Say>, page_out: Sender<Page>) -> Self {
         Self { s, t, say, g: None, anim: HashMap::new(), hover: None, down: None, near: true, near_at: Instant::now(), through: false, panel: false, tucked: false, pressed: false,
-            shoot: None, knob: None, tab: 0, finger: None, shift: false, focus: false, page: std::env::var("KD_PAGE").ok(), step_at: Instant::now() + Duration::from_millis(2500),
+            shoot: None, knob: None, tab: 0, finger: None, shift: false, focus: false, slider_at: Cell::new(Instant::now()), slider_a: Cell::new(1.0), slider_seen: Cell::new(Instant::now()), page: std::env::var("KD_PAGE").ok(), step_at: Instant::now() + Duration::from_millis(2500),
             // Either names split by commas, or @file with one JSON object per line (see tools/make_demo.py).
             steps: std::env::var("KD_STEPS").map(|s| match s.strip_prefix('@') { Some(f) => std::fs::read_to_string(f).unwrap().lines().rev().map(String::from).collect(), None => s.split(',').rev().map(String::from).collect() }).unwrap_or_default(),
             grip: None, dirty: None, slider: false, robot: std::env::var_os("KD_EXIT").is_some() && std::env::var_os("KD_MOUSE").is_none(),
@@ -176,9 +177,15 @@ impl Ui {
             // A slider beside the reading glass for its tone: -100 black at the foot, +100 bright at the top. Dragging it changes the tone at once.
             if reading {
                 let tx = CX + cw + 16.0; let k = ((self.tone() as f32 + 100.0) / 200.0).clamp(0.0, 1.0);
+                // Shown for five seconds after it was last touched, then it fades out; hovering brings it back, fading in.
+                let now = Instant::now(); let dt = (now - self.slider_seen.get()).as_secs_f32().min(0.1); self.slider_seen.set(now);
+                let target = if self.slider || self.slider_at.get().elapsed() < Duration::from_secs(5) { 1.0 } else { 0.0 };
+                let a = self.slider_a.get(); let a = if (a - target).abs() < 0.02 { target } else { a + (target - a) * (dt / 0.25).min(1.0) }; self.slider_a.set(a);
+                if a != target { if let Some(g) = &self.g { g.win.request_redraw(); } }
+                let sa = a;
                 // Reference style: a dark rail, a bright gradient filled up to a glossy round thumb.
                 let ky = CY + ch * (1.0 - k);
-                let raw = |key: u16, r: [f32; 4], fill: Rgba, border: Rgba, top: Rgba, bottom: Rgba, shadow: Rgba, blur: f32, radius: f32, act: Option<Act>| Node { key, rect: r, skin: Skin::Raw(Style { fill, border, top, bottom, shadow, label: [0.0; 4], shadow_y: 2.0, shadow_blur: blur, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }), radius, opacity: 1.0, act, ..base.clone() };
+                let raw = |key: u16, r: [f32; 4], fill: Rgba, border: Rgba, top: Rgba, bottom: Rgba, shadow: Rgba, blur: f32, radius: f32, act: Option<Act>| Node { key, rect: r, skin: Skin::Raw(Style { fill, border, top, bottom, shadow, label: [0.0; 4], shadow_y: 2.0, shadow_blur: blur, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }), radius, opacity: sa, act, ..base.clone() };
                 v.push(raw(70, [tx, CY, 22.0, ch], [16.0, 16.0, 20.0, 1.0], [255.0, 255.0, 255.0, 0.10], [0.0; 4], [0.0; 4], [0.0, 0.0, 0.0, 0.5], 6.0, 11.0, Some(Act::Tone)));
                 v.push(raw(75, [tx + 5.0, ky, 12.0, CY + ch - ky], [60.0, 150.0, 255.0, 1.0], [0.0; 4], [0.0; 4], [0.0; 4], [60.0, 150.0, 255.0, 0.8], 10.0, 6.0, None));
                 // Tick marks at -100, -50, 0, +50, +100 on the rail's left edge, and a glossy highlight on the thumb.
@@ -187,7 +194,7 @@ impl Ui {
                 v.push(raw(71, [tx - 2.0, ky - 13.0, 26.0, 26.0], [246.0, 248.0, 252.0, 0.98], [20.0, 24.0, 32.0, 0.55], [0.0; 4], [0.0; 4], [0.0, 0.0, 0.0, 0.40], 8.0, 13.0, Some(Act::Tone)));
                 v.push(raw(85,[tx + 1.0, ky - 9.0, 10.0, 6.0], [255.0, 255.0, 255.0, 0.9], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 3.0, None));
                 for (key, y, s) in [(72, CY - 22.0, "+100"), (73, CY + ch * 0.5 - 9.0, "0"), (74, CY + ch + 4.0, "-100")] {
-                    v.push(Node { key, rect: [tx - 6.0, y, 60.0, 18.0], skin: flat([0.0; 4], [0.0; 4], with(self.page_ink(&p).text, 0.9)), label: s.into(), px: 11.0, left: true, ..base.clone() }); }
+                    v.push(Node { key, rect: [tx - 6.0, y, 60.0, 18.0], skin: flat([0.0; 4], [0.0; 4], with(self.page_ink(&p).text, 0.9)), label: s.into(), px: 11.0, left: true, opacity: sa, ..base.clone() }); }
             }
             // Every edge and corner of the card can be pulled. The targets are as wide as Windows' own.
             let (e, c) = (10.0, 26.0); let (l, t, rr, b) = (CX, CY, CX + cw, CY + ch);
@@ -695,7 +702,7 @@ impl ApplicationHandler<Wake> for Ui {
         if self.slider {
             if self.finger.is_some() { return; }
             if !mouse().1 { self.slider = false; self.down = None; } else {
-                let (_, ch) = self.size(); let v = ((CY + ch - y) / ch * 200.0 - 100.0).clamp(-100.0, 100.0); self.set_tone(self.t.veil.snapped(v.round() as i8)); }
+                let (_, ch) = self.size(); let v = ((CY + ch - y) / ch * 200.0 - 100.0).clamp(-100.0, 100.0); self.slider_at.set(Instant::now()); self.set_tone(self.t.veil.snapped(v.round() as i8)); }
             return;
         }
         if let Some(k) = self.knob {
@@ -723,6 +730,8 @@ impl ApplicationHandler<Wake> for Ui {
         let hover = hit.filter(|h| h.1 != Some(Act::Drag)).map(|h| h.0);
         if hover != self.hover { use winit::window::CursorIcon::*;
             win.set_cursor(match hover { Some(90 | 91) => EwResize, Some(92 | 93) => NsResize, Some(94 | 97) => NwseResize, Some(95 | 96) => NeswResize, _ => Default }); }
+        // Touching the tone slider keeps it on screen for another five seconds.
+        if hover.is_some_and(|h| (70..=85).contains(&h)) { self.slider_at.set(Instant::now()); }
         if hover != self.hover || was != show { self.hover = hover; win.request_redraw(); }
     }
 
