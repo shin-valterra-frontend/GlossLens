@@ -25,7 +25,7 @@ pub struct Prefs {
     /// The same for the reading glass, and its place on the desktop.
     pub lens: (f32, f32), pub lens_at: Option<(i32, i32)>,
     /// Reading: 0 translation over the original, 1 both, 2 the original alone.
-    pub view: u8, /** whole paragraphs even where they run past the edge */ pub snap: bool, /** leave out a site's navigation */ pub skip_menus: bool,
+    pub view: u8, /** leave out a site's navigation */ pub skip_menus: bool,
     /// Reading: how what matters stands out (see `emph::STYLES` in the app), whether numbers, names and main ideas do, and whether the buttons for it are open.
     pub emphasis: u8, pub stress: [bool; 3], pub strip: bool,
     /// The same three for the subtitles.
@@ -34,7 +34,7 @@ pub struct Prefs {
     pub card: Option<(i32, i32)>,
 }
 impl Default for Prefs { fn default() -> Self {
-    Self { lang: "vi".into(), look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, snap: true, skip_menus: true, emphasis: 0, stress: [true, true, false], strip: true, sub_emphasis: 0, sub_stress: [true; 3], sub_strip: false, card: None } } }
+    Self { lang: "vi".into(), look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, skip_menus: true, emphasis: 0, stress: [true, true, false], strip: true, sub_emphasis: 0, sub_stress: [true; 3], sub_strip: false, card: None } } }
 
 pub const SIZE_MIN: (f32, f32) = (280.0, 56.0);
 pub const SIZE_MAX: (f32, f32) = (1380.0, 300.0);

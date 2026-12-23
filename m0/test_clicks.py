@@ -65,10 +65,10 @@ for i, n in enumerate(["bold", "pen", "none", "spotlight", "colour run", "glow",
 click(265, 385); click(747, 431); check("without main ideas, and the translator is told", "stress=[true, true, false]" in rd() and '"ideas":false' in open(f"{R}/data/live.json").read()); click(747, 431); check("with them again", '"ideas":true' in open(f"{R}/data/live.json").read()); time.sleep(.6); check("the page keeps its own choice", pref("emphasis") in (None, "0") and pref("stress") == "[true, true, false]"); click(*MARK)
 was = (r.left, r.top); click(*MODE); time.sleep(.6); moved(); check("Đang nghe goes over to reading", last("mode=") == "reading")
 click(288, 501); check("Đè dịch goes on to both languages", last("view=") == "1"); click(288, 501); click(288, 501); check("and round again", last("view=") == "0")
-click(439, 501); check("Tạm dừng holds it", last("paused=") == "true"); click(439, 501); click(664, 572); time.sleep(.6); check("Trọn đoạn switches off", pref("snap") == "false"); click(664, 572)
+click(439, 501); check("Tạm dừng holds it", last("paused=") == "true"); click(439, 501); 
 for i, n in enumerate(["bold", "pen", "none", "spotlight", "colour run", "glow", "skim", "follow the pointer", "main points"]):
     click(130 + 145 * (i % 5), 1113 + 46 * (i // 5)); check(f"presentation {i}: {n}", last("emphasis=") == str(i))
-click(130, 1113); click(757, 1159); check("main ideas on", "true, true, true" in rd()); click(757, 1159); click(477, 572); time.sleep(.6); check("Nhấn từ puts the row of buttons away", pref("strip") == "false"); click(477, 572)
+click(130, 1113); click(757, 1159); check("main ideas on", "true, true, true" in rd()); click(757, 1159); click(575, 572); time.sleep(.6); check("Nhấn từ puts the row of buttons away", pref("strip") == "false"); click(575, 572)
 click(687, 501); away = last("hidden="); time.sleep(1.2); click(780, 573); check("the bars bring the buttons back over a page", away == "true" and last("hidden=") == "false")
 click(85, 501); time.sleep(.6); moved(); check("back to listening, at the old place", last("mode=") == "listening" and (r.left, r.top) == was)
 click(*OPT)

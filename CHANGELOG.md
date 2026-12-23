@@ -1,5 +1,9 @@
 # Changelog
 
+## Chưa phát hành
+
+- Nút Trọn đoạn bị bỏ: đoạn văn đang đọc luôn được lấy trọn, kể cả phần chạy quá mép kính.
+
 ## 0.1.0, 23 December 2026
 
 First public version, for Windows 11 with an NVIDIA card.

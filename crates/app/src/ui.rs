@@ -31,7 +31,7 @@ const ROUND: f32 = 26.0; const FOOT: f32 = 46.0; const STRIP: (f32, f32) = (736.
 const LOUD: u8 = 0; const KEEP: u8 = 1; const TONE: u8 = 2;
 
 #[derive(Clone, PartialEq)]
-enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Snap, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), Drag }
+enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), Drag }
 /// Holding the card itself, not one of its edges.
 const MOVE: u8 = 16;
 /// Value, 0 to 100, for a pointer at this distance from a knob's middle. In the gap at the bottom it stays at the end it is at, so it cannot jump to the other.
@@ -154,7 +154,7 @@ impl Ui {
                 let mut head = body; head.fill = with(veil, 0.62); head.shadow = [0.0; 4];
                 if frost < 1.0 { v.push(Node { key: 5, rect: card, skin: Skin::Raw(head), radius: ROUND, opacity: 0.94, clip: Some([CX, CY, cw, HEAD]), ..base.clone() }); }
                 v.push(Node { key: 7, rect: [CX, CY, cw, HEAD], skin: Skin::Flat([0.0; 4], 0.0), opacity: 0.0, act: Some(Act::Drag), ..base.clone() });
-                let tiles = [(17, if self.aloud.is_some() { "Dừng đọc" } else { "Đọc" }, 76.0, Act::Aloud, self.aloud.is_some()), (18, "Trọn đoạn", 92.0, Act::Snap, p.snap), (19, "Bỏ menu", 84.0, Act::Menus, p.skip_menus), (4, "Nhấn từ", 78.0, Act::Strip, p.strip)]; let mut x = CX + cw - 14.0;
+                let tiles = [(17, if self.aloud.is_some() { "Dừng đọc" } else { "Đọc" }, 76.0, Act::Aloud, self.aloud.is_some()), (19, "Bỏ menu", 84.0, Act::Menus, p.skip_menus), (4, "Nhấn từ", 78.0, Act::Strip, p.strip)]; let mut x = CX + cw - 14.0;
                 for (key, t, w, act, on) in tiles { x -= w; let hot = if self.hover == Some(key) { 0.16 } else { 0.0 };
                     v.push(Node { key, rect: [x, CY + 7.0, w, HEAD - 14.0], skin: flat(with(ink, hot), with(ink, if on { 0.95 } else { 0.42 }), with(ink, if on { 1.0 } else { 0.72 })), label: t.into(), px: 12.5, radius: 9.0, act: Some(act), ..pane.clone() }); x -= 6.0; }
                 if x - CX > 110.0 { v.push(Node { key: 6, rect: [CX + 20.0, CY, x - CX - 24.0, HEAD], skin: flat([0.0; 4], [0.0; 4], with(ink, 1.0)), label, px: 14.0, left: true, ..pane.clone() }); }
@@ -276,7 +276,7 @@ impl Ui {
     fn page_text(&self, p: &config::Prefs, base: &Node, veil: Rgba) -> Vec<Node> {
         let mut texts = vec![]; let Some((o, d)) = self.g.as_ref().and_then(|g| Some((g.win.outer_position().ok()?, g.win.scale_factor() as f32))) else { return texts };
         let foot = if p.emphasis == emph::LIST { FOOT } else { 0.0 }; let glass: lens::Rect = [CX, CY + HEAD, p.lens.0, p.lens.1 - HEAD]; let clip = Some([glass[0], glass[1], glass[2], glass[3] - foot]); let all = self.s.patches.lock().unwrap(); let now = Instant::now();
-        let place = |r: &lens::Rect| [(r[0] - o.x as f32) / d, (r[1] - o.y as f32) / d, r[2] / d, r[3] / d]; let seen = |q: &Patch| lens::inside(&place(&q.r), &glass) >= if p.snap { 0.05 } else { 0.95 };
+        let place = |r: &lens::Rect| [(r[0] - o.x as f32) / d, (r[1] - o.y as f32) / d, r[2] / d, r[3] / d]; let seen = |q: &Patch| lens::inside(&place(&q.r), &glass) >= 0.05;
         let mut born = self.born.borrow_mut(); if born.len() > 300 { born.retain(|k, _| all.iter().any(|q| q.src == *k)); } if all.is_empty() { born.clear(); self.frost.set(None); } else if self.frost.get().is_none() { self.frost.set(Some(now)); }
         let follow = self.cur.as_ref().filter(|c| all.iter().any(|q| q.src == **c)).cloned().or_else(|| all.iter().find(|q| q.kind == lens::Kind::Body && !q.vi.is_empty() && seen(q)).map(|q| q.src.clone()));
         for q in all.iter().filter(|q| seen(q)).take(80) {
@@ -381,7 +381,7 @@ impl Ui {
             News::None => {}
             News::Turned => { self.s.patches.lock().unwrap().clear(); g.win.request_redraw(); }
             News::Read => {
-                let (rx, ry) = if p.snap { (f(REACH.0), f(REACH.1)) } else { (0, 0) }; let a = clip([glass[0] - rx, glass[1] - ry, glass[2] + 2 * rx, glass[3] + 2 * ry], shot.area);
+                let (rx, ry) = (f(REACH.0), f(REACH.1)); let a = clip([glass[0] - rx, glass[1] - ry, glass[2] + 2 * rx, glass[3] + 2 * ry], shot.area);
                 let (x, y) = ((a[0] - shot.area[0]) as usize, (a[1] - shot.area[1]) as usize); let mut px = Vec::with_capacity((a[2] * a[3] * 4) as usize);
                 for r in y..y + a[3] as usize { let i = (r * shot.area[2] as usize + x) * 4; px.extend_from_slice(&shot.px[i..i + a[2] as usize * 4]); }
                 let _ = self.page_out.send(Page { px, area: a, glass });
@@ -499,7 +499,6 @@ impl Ui {
             Act::Emph(k) => { *s.prefs.lock().unwrap().marks_mut(self.reading()).0 = k; s.write_live(); s.log(format!("emphasis={k}")); self.dirty = Some(Instant::now()); }
             Act::Stress(k) => { let mut p = s.prefs.lock().unwrap(); let what = p.marks_mut(self.reading()).1; what[k as usize] ^= true; s.log(format!("stress={what:?}")); drop(p); s.write_live(); self.dirty = Some(Instant::now()); }
             Act::Show(t) => self.lift = Some((t, Instant::now())),
-            Act::Snap => { let mut p = s.prefs.lock().unwrap(); p.snap = !p.snap; self.dirty = Some(Instant::now()); self.watcher.again(); }
             Act::Menus => { let mut p = s.prefs.lock().unwrap(); p.skip_menus = !p.skip_menus; self.dirty = Some(Instant::now()); self.watcher.again(); }
             Act::Match => { let mut p = s.prefs.lock().unwrap(); p.match_voices = !p.match_voices; s.log(format!("match={}", p.match_voices)); self.dirty = Some(Instant::now()); }
             Act::Aloud => { if self.aloud.take().is_some() { s.sampling.store(false, Relaxed); } else { self.aloud = Some(vec![]); } s.log(format!("aloud={}", self.aloud.is_some())); }

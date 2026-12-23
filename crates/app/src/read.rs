@@ -94,7 +94,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Page>, known: &Known) -> std::io::Resu
         if let Some(c) = child.try_wait()? { return Err(std::io::Error::other(format!("stopped, {c}"))); }
         let Ok(mut page) = rx.recv_timeout(Duration::from_millis(50)) else { continue };
         while let Ok(p) = rx.try_recv() { page = p; }
-        let t = Instant::now(); let (snap, menus) = { let p = s.prefs.lock().unwrap(); (p.snap, p.skip_menus) };
+        let t = Instant::now(); let (snap, menus) = (true, s.prefs.lock().unwrap().skip_menus);
         let found = match find(&page, snap, menus) { Ok(f) => f, Err(e) => { s.log(format!("letters: {e}")); s.status(&e); continue; } };
         s.log(format!("letters: {} blocks in {}ms", found.len(), t.elapsed().as_millis())); for f in &found { s.log(format!("  {:?}{}", f.kind, s.quote(&f.src))); }
         s.status(if found.is_empty() { "Chưa thấy chữ nào trong kính" } else { "" });
