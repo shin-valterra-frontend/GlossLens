@@ -28,11 +28,13 @@ pub struct Prefs {
     pub view: u8, /** whole paragraphs even where they run past the edge */ pub snap: bool, /** leave out a site's navigation */ pub skip_menus: bool,
     /// Reading: how what matters stands out (see `emph::STYLES` in the app), whether numbers, names and main ideas do, and whether the buttons for it are open.
     pub emphasis: u8, pub stress: [bool; 3], pub strip: bool,
+    /// The same three for the subtitles.
+    pub sub_emphasis: u8, pub sub_stress: [bool; 3], pub sub_strip: bool,
     /// Top-left corner of the subtitle card on the desktop, in physical pixels.
     pub card: Option<(i32, i32)>,
 }
 impl Default for Prefs { fn default() -> Self {
-    Self { lang: "vi".into(), look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, snap: true, skip_menus: true, emphasis: 0, stress: [true, true, false], strip: true, card: None } } }
+    Self { lang: "vi".into(), look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, snap: true, skip_menus: true, emphasis: 0, stress: [true, true, false], strip: true, sub_emphasis: 0, sub_stress: [true; 3], sub_strip: false, card: None } } }
 
 pub const SIZE_MIN: (f32, f32) = (280.0, 56.0);
 pub const SIZE_MAX: (f32, f32) = (1380.0, 300.0);
@@ -46,13 +48,16 @@ pub fn card_size(w: f32, h: f32) -> (f32, f32) {
 pub fn lens_size(w: f32, h: f32) -> (f32, f32) { if !w.is_finite() || !h.is_finite() { return (760.0, 520.0); } (w.clamp(480.0, SIZE_MAX.0), h.clamp(160.0, 740.0)) }
 
 impl Prefs {
+    /// How what matters stands out, which of numbers, names and ideas do, and whether the buttons for it are open: on a page or in the subtitles.
+    pub fn marks(&self, reading: bool) -> (u8, [bool; 3], bool) { if reading { (self.emphasis, self.stress, self.strip) } else { (self.sub_emphasis, self.sub_stress, self.sub_strip) } }
+    pub fn marks_mut(&mut self, reading: bool) -> (&mut u8, &mut [bool; 3], &mut bool) { if reading { (&mut self.emphasis, &mut self.stress, &mut self.strip) } else { (&mut self.sub_emphasis, &mut self.sub_stress, &mut self.sub_strip) } }
     pub fn load(p: &Path) -> Self {
         let mut s: Self = std::fs::read_to_string(p).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default();
         // Older files had one scale for both and an on/off switch for the glass.
         #[derive(Deserialize)] struct Old { glass: Option<bool>, scale: Option<f32>, size: Option<(f32, f32)> }
         let old = std::fs::read_to_string(p).ok().and_then(|t| toml::from_str::<Old>(&t).ok());
         if let Some(Old { scale: Some(k), size: None, .. }) = old { s.size = (900.0 * k, 102.0 * k); }
-        s.size = card_size(s.size.0, s.size.1); s.lens = lens_size(s.lens.0, s.lens.1); s.view = s.view.min(2); if s.emphasis > 8 { s.emphasis = 0; }
+        s.size = card_size(s.size.0, s.size.1); s.lens = lens_size(s.lens.0, s.lens.1); s.view = s.view.min(2); if s.emphasis > 8 { s.emphasis = 0; } if s.sub_emphasis > 6 { s.sub_emphasis = 0; }
         s.tone = s.tone.clamp(-100, 100); s.keep = s.keep.map(|k| k.min(100)); s.loud = s.loud.min(100);
         if s.tone == 0 && old.is_some_and(|o| o.glass == Some(false)) { s.tone = -100; }
         s

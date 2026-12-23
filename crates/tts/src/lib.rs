@@ -14,23 +14,31 @@ pub fn decide(age_ms: u32, waiting: usize, max_age_ms: u32, tempo_max: f32) -> D
     Decision::Speak { tempo: 1.0 + (tempo_max - 1.0) * by_age.max(by_queue) }
 }
 
-/// Which voice speaks for whom. A speaker keeps the voice they were given.
+/// Which voice speaks for whom. A person keeps the voice they were given for as long as they are around.
 #[derive(Default)]
-pub struct Cast { given: std::collections::HashMap<u32, (usize, u8)> }
+pub struct Cast { /** person, voice, when last heard */ given: Vec<(u32, usize, u64)>, now: u64, chosen: Option<usize> }
 impl Cast {
-    /// `male` lists the voices by gender in order of preference, `chosen` is the user's own pick, `man` the speaker's gender if it is known.
-    pub fn voice(&mut self, male: &[Option<bool>], chosen: usize, who: u32, man: Option<bool>) -> usize {
-        if let Some((v, doubt)) = self.given.get_mut(&who) {
-            // The first words may be too short to tell the gender. Two clauses in a row that disagree with the voice change it.
-            if man.is_none() || male[*v] == man { *doubt = 0; return *v; }
-            *doubt += 1; if *doubt < 2 { return *v; }
-            self.given.remove(&who);
+    /// `male` lists the voices by gender in order of preference, `chosen` is the user's own pick, `man` the speaker's gender if it is known
+    /// and `sure` whether that is settled. Persons are numbered `100 * group + n`: a new group means that the people before it are gone.
+    pub fn voice(&mut self, male: &[Option<bool>], chosen: usize, who: u32, man: Option<bool>, sure: bool) -> usize {
+        self.now += 1; self.given.retain(|g| g.0 / 100 == who / 100);
+        // Another pick in the panel goes to the last person heard whom it suits; whoever had that voice takes the old one.
+        if self.chosen.replace(chosen).is_some_and(|c| c != chosen) {
+            if let Some(i) = (0..self.given.len()).filter(|i| male[self.given[*i].1] == male[chosen]).max_by_key(|i| self.given[*i].2) {
+                let old = self.given[i].1; for g in &mut self.given { if g.1 == chosen { g.1 = old; } } self.given[i].1 = chosen;
+            }
         }
-        let used = |v: usize| self.given.values().any(|g| g.0 == v);
+        if let Some(i) = self.given.iter().position(|g| g.0 == who) {
+            // The one reason to change a voice: it turned out to be of the wrong gender.
+            if !sure || man.is_none() || male[self.given[i].1] == man { self.given[i].2 = self.now; return self.given[i].1; }
+            self.given.remove(i);
+        }
         let fits = |v: usize| male[v].is_some() && (man.is_none() || male[v] == man);
-        let v = if !used(chosen) && (man.is_none() || male[chosen] == man) { chosen }
-            else { (0..male.len()).find(|v| fits(*v) && !used(*v)).or_else(|| (0..male.len()).find(|v| fits(*v))).unwrap_or(chosen) };
-        self.given.insert(who, (v, 0)); v
+        let last = |v: usize| self.given.iter().filter(|g| g.1 == v).map(|g| g.2).max().unwrap_or(0);
+        // The user's pick, then a voice nobody has, then the one whose owner has been silent the longest.
+        let v = if last(chosen) == 0 && (man.is_none() || male[chosen] == man) { chosen }
+            else { (0..male.len()).filter(|v| fits(*v)).min_by_key(|v| last(*v)).unwrap_or(chosen) };
+        self.given.push((who, v, self.now)); v
     }
 }
 
@@ -53,10 +61,23 @@ mod tests {
     #[test]
     fn everyone_keeps_a_voice_of_their_own_gender() {
         let (m, f) = (Some(true), Some(false)); let v = [m, f, m, f, None, m]; let mut c = Cast::default();
-        assert_eq!([c.voice(&v, 0, 0, m), c.voice(&v, 0, 1, f), c.voice(&v, 0, 2, m), c.voice(&v, 0, 0, m), c.voice(&v, 0, 1, None)], [0, 1, 2, 0, 1]);
-        assert_eq!(c.voice(&v, 0, 3, m), 5, "a voice without a gender here is never given out by itself");
-        assert_eq!(c.voice(&v, 0, 4, m), 0, "more men than voices: one is shared");
-        let mut c = Cast::default(); assert_eq!(c.voice(&v, 0, 0, f), 1, "a woman alone gets a woman's voice");
-        let mut c = Cast::default(); assert_eq!([c.voice(&v, 0, 7, None), c.voice(&v, 0, 7, f), c.voice(&v, 0, 7, f), c.voice(&v, 0, 7, f)], [0, 0, 1, 1], "changed once it is sure");
+        assert_eq!([c.voice(&v, 0, 0, m, true), c.voice(&v, 0, 1, f, true), c.voice(&v, 0, 2, m, true), c.voice(&v, 0, 0, m, true), c.voice(&v, 0, 1, None, false)], [0, 1, 2, 0, 1]);
+        assert_eq!(c.voice(&v, 0, 3, m, true), 5, "a voice without a gender here is never given out by itself");
+        assert_eq!(c.voice(&v, 0, 4, m, true), 2, "more men than voices: the one silent longest shares");
+        let mut c = Cast::default(); assert_eq!(c.voice(&v, 0, 0, f, false), 1, "a woman alone gets a woman's voice");
+    }
+    #[test]
+    fn a_voice_changes_only_when_its_gender_is_surely_wrong() {
+        let (m, f) = (Some(true), Some(false)); let v = [m, f, m, f]; let mut c = Cast::default();
+        assert_eq!([c.voice(&v, 0, 7, None, false), c.voice(&v, 0, 7, f, false), c.voice(&v, 0, 7, f, false), c.voice(&v, 0, 7, f, true), c.voice(&v, 0, 7, m, false)], [0, 0, 0, 1, 1]);
+    }
+    #[test]
+    fn another_pick_goes_to_the_one_speaking_and_nobody_shares() {
+        let (m, f) = (Some(true), Some(false)); let v = [m, f, m, f]; let mut c = Cast::default();
+        c.voice(&v, 0, 0, m, true); c.voice(&v, 0, 1, m, true); c.voice(&v, 0, 2, f, true);
+        assert_eq!([c.voice(&v, 2, 1, m, true), c.voice(&v, 2, 0, m, true), c.voice(&v, 2, 2, f, true)], [2, 0, 1], "already theirs");
+        assert_eq!([c.voice(&v, 0, 1, m, true), c.voice(&v, 0, 0, m, true)], [2, 0], "the last man heard was number 0");
+        c.voice(&v, 0, 1, m, true); assert_eq!([c.voice(&v, 3, 2, f, true), c.voice(&v, 3, 1, m, true)], [3, 2], "a woman's voice goes to the woman");
+        assert_eq!(c.voice(&v, 0, 100, m, true), 0, "new people start afresh");
     }
 }

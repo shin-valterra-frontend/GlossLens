@@ -15,11 +15,11 @@ ref = FE(feature_size=128)(x, sampling_rate=16000, return_tensors="pt")["input_f
 d = Diarizer(M); d.wave = np.concatenate([d.wave, x]); mine = d._mel(400); print("mel differs by at most", float(np.abs(mine[1:] - ref[1:400]).max())); assert np.abs(mine[1:] - ref[1:400]).max() < 0.02
 ok = tot = 0
 for cast in (["Adam", "Mỹ Duyên"], ["Adam", "Đức Trí"], ["Mỹ Duyên", "Trúc Ly"], ["Đức Trí", "Trúc Ly", "Quang Sơn"], ["Thái Sơn", "Mai Anh", "Mỹ Duyên"]):
-    d.reset(); x, plan = [], []; n = 0; seq = [c for r in range(3) for c in (cast if r % 2 == 0 else cast[::-1])]
+    d.reset(); p = People(d); x, plan = [], []; n = 0; seq = [c for r in range(3) for c in (cast if r % 2 == 0 else cast[::-1])]
     for k, c in enumerate(seq): y = say(c, k % 3); plan.append((c, n, n + len(y))); x += [y, np.zeros(4000, "f4")]; n += len(y) + 4000
     x = np.concatenate(x + [np.zeros(16000, "f4")]); x = x + np.random.default_rng(0).normal(0, 0.002, len(x)).astype("f4"); t = time.time(); worst = 0
     for k in range(0, len(x), 512): t1 = time.time(); d.push(x[k:k+512]); worst = max(worst, time.time() - t1)
     t = time.time() - t; got = [d.who(a, b) for _, a, b in plan]; best = max(itertools.permutations(range(SPK), len(cast)), key=lambda m: sum(m[cast.index(c)] == g for (c, _, _), g in zip(plan, got)))
     good = sum(best[cast.index(c)] == g for (c, _, _), g in zip(plan, got)); ok += good; tot += len(plan)
-    print(f"{' + '.join(cast):32} {good}/{len(plan)} turns  {[(c, d.gender(best[i])) for i, c in enumerate(cast)]}  {len(x)/SR:.0f}s sound in {t:.1f}s, slowest step {worst*1000:.0f}ms", flush=True)
+    print(f"{' + '.join(cast):32} {good}/{len(plan)} turns  {dict((c, p.who(a, b)[1]) for c, a, b in plan)}  {len(x)/SR:.0f}s sound in {t:.1f}s, slowest step {worst*1000:.0f}ms", flush=True)
 print(f"{ok}/{tot} turns right")

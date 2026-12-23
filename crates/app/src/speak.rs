@@ -7,8 +7,8 @@ use std::sync::{atomic::{AtomicBool, Ordering::*}, mpsc::*, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub struct Say { pub id: u64, pub text: String, pub end: Instant, pub lang: String,
-    /// Number of the person who said it and whether it is a man, when that is known.
-    pub who: Option<(u32, Option<bool>)>, /** asked for by hand, so never too old */ pub asked: bool }
+    /// Number of the person who said it, whether it is a man, when that is known, and whether that is settled.
+    pub who: Option<(u32, Option<bool>, bool)>, /** asked for by hand, so never too old */ pub asked: bool }
 impl Say { pub fn asked(text: String) -> Self { Self { id: u32::MAX as u64, text, end: Instant::now(), lang: "vi".into(), who: None, asked: true } } }
 type Play = Arc<Mutex<VecDeque<f32>>>;
 
@@ -16,21 +16,21 @@ pub fn run(s: Arc<Shared>, rx: Receiver<Say>) {
     let play: Play = Default::default();
     { let (s, p) = (s.clone(), play.clone()); std::thread::spawn(move || output(s, p)); }
     { let s = s.clone(); if sys::CAN_DUCK { std::thread::spawn(move || sys::duck(s)); } }
-    let mut wait = 500;
+    let mut wait = 500; let mut cast = tts::Cast::default();
     while !s.quit.load(Relaxed) {
-        if let Err(e) = session(&s, &rx, &play) { s.log(format!("voice worker: {e}")); }
+        if let Err(e) = session(&s, &rx, &play, &mut cast) { s.log(format!("voice worker: {e}")); }
         if !s.quit.load(Relaxed) { std::thread::sleep(Duration::from_millis(wait)); wait = (wait * 2).min(10_000); }
     }
 }
 
-fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play) -> std::io::Result<()> {
+fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cast) -> std::io::Result<()> {
     let mut child = worker(s, "tts.py")?;
     let (mut stdin, mut out) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
     let (ftx, frx) = channel();
     std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if ftx.send(f).is_err() { break; } });
     let c = &s.cfg;
     let mut queue: VecDeque<Say> = VecDeque::new();
-    let mut now: Option<(Say, Tempo, bool)> = None; let mut cast = tts::Cast::default(); let mut ready = false;
+    let mut now: Option<(Say, Tempo, bool)> = None; let mut ready = false;
     while !s.quit.load(Relaxed) {
         while let Ok(x) = rx.try_recv() { queue.push_back(x); }
         if !s.may_speak() {
@@ -44,7 +44,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play) -> std::io::Result<
         if ready && now.is_none() && left < 350 && polite { if let Some(mut x) = queue.pop_front() {
             // Clauses of one person that are already waiting are read in one go: it sounds more natural and takes less time.
             while !x.asked && x.lang == "vi" && queue.front().is_some_and(|y| !y.asked && y.lang == "vi" && y.who.map(|w| w.0) == x.who.map(|w| w.0) && x.text.len() + y.text.len() < 220)
-                && x.end.elapsed().as_millis() < c.tts_queue.max_age_ms as u128 { let y = queue.pop_front().unwrap(); x.text = format!("{} {}", x.text, y.text); }
+                && x.end.elapsed().as_millis() < c.tts_queue.max_age_ms as u128 { let y = queue.pop_front().unwrap(); x.text = format!("{} {}", x.text, y.text); x.who = y.who; }
             let age = x.end.elapsed().as_millis() as u32 + left;
             let age = if x.lang == "vi" && !x.asked { age } else { 0 }; // an answer is never dropped
             match tts::decide(age, if x.asked { 0 } else { queue.len() }, c.tts_queue.max_age_ms, c.tts_queue.tempo_max) {
@@ -55,15 +55,15 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play) -> std::io::Result<
                 },
                 tts::Decision::Speak { tempo } => {
                     let p = s.prefs.lock().unwrap().clone(); let all = &c.tts_voice.voices; let mut n = all.iter().position(|v| v.name == p.voice).unwrap();
-                    if let (true, Some((who, man))) = (p.match_voices, x.who) {
+                    if let (true, Some((who, man, sure))) = (p.match_voices, x.who) {
                         let male: Vec<_> = all.iter().map(|v| v.precision.is_none_or(|q| q == c.tts_voice.precision).then_some(v.gender == config::Gender::Male)).collect();
-                        n = cast.voice(&male, n, who, man);
+                        n = cast.voice(&male, n, who, man, sure);
                     }
                     let v = &all[n];
                     // Behind already: a slow reader goes at least as fast as the others, within the same limit.
                     let tempo = if age > 1200 { (tempo * (240.0 / v.pace.unwrap_or(240) as f32).max(1.0)).min(c.tts_queue.tempo_max) } else { tempo };
                     let prec = match v.precision.unwrap_or(c.tts_voice.precision) { config::Precision::Int8 => "int8", config::Precision::Fp32 => "fp32" };
-                    s.log(format!("voice {} start, age {age}ms, tempo {tempo:.2}, waiting {}, {}", x.id, queue.len(), v.name));
+                    s.log(format!("voice {} start, age {age}ms, tempo {tempo:.2}, waiting {}, {}, person {:?}", x.id, queue.len(), v.name, x.who));
                     writeln!(stdin, "{}", serde_json::json!({"id": x.id as u32, "text": x.text, "voice": v.name, "precision": prec}))?; stdin.flush()?;
                     now = Some((x, Tempo::new(tempo), false));
                 }

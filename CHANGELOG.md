@@ -5,8 +5,9 @@
 First public version, for Windows 11 with an NVIDIA card.
 
 - Live Vietnamese subtitles on a glass card for any sound the PC plays, translated clause by clause.
-- 12 Vietnamese voices, one per speaker; other apps get quieter while the voice reads.
+- 12 Vietnamese voices, one per speaker, of the right gender and kept for the whole session; other apps get quieter while the voice reads.
 - Reading mode: Vietnamese in place of the original text on the page, with nine ways to emphasise words, and reading aloud.
+- Live subtitles emphasise figures, names and key ideas too: button "Nhấn từ", seven ways, and a switch for each.
 - Two-way microphone mode.
 - Panel with three knobs for the voice, the original sound and the subtitle background; six colours, six fonts.
 - Interface in 11 languages.

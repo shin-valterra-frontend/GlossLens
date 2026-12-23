@@ -76,6 +76,16 @@ def ask(model, system, text, past=(), to="vi", terms=(), timeout=30, room=200):
     r = post(dict(model=model, stream=False, think=False, keep_alive="30m", messages=msgs, options=dict(temperature=0, num_predict=room, num_ctx=2048)), timeout)
     return re.sub(r"\s+", " ", r["message"]["content"].strip().strip('"')).strip()
 
+def ideas(t):
+    """Takes the ** marks out and tells where they were. A phrase that was only repeated at the end is dropped."""
+    out, at, places = "", 0, []
+    for m in re.finditer(r"\*\*(.+?)\*\*", t):
+        out += t[at:m.start()]; at = m.end(); p = m[1].strip()
+        if p.rstrip(".").lower() in out.lower() and not t[at:].strip(" .") and re.search(r"[.!?]\s*$", out): out = out.rstrip(); continue
+        if 1 < len(p.split()) <= 9: places.append([len(out), len(out) + len(p)])
+        out += p
+    return (out + t[at:]).replace("**", ""), places
+
 def load_terms():
     """terminology/*.tsv: source <tab> translation <tab> note. A file whose name starts with _ is switched off."""
     d = os.path.join(ROOT, "terminology"); out = {}

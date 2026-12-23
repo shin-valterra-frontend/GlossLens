@@ -40,8 +40,8 @@
 <p align="center"><img src="docs/demo.en.gif" width="860" alt="Demo film: Vietnamese subtitles over a film, a Vietnamese voice while the original gets quieter, a knob that turns the background from dark to light, and a Vietnamese sentence answered in English"></p>
 
 <table>
-<tr><td width="50%"><img src="docs/giong-doc.en.png" alt="Two sound meters: the original gets quiet while the Vietnamese voice reads"></td><td><b>Listen instead of looking.</b> Twelve Vietnamese voices from the North, Centre and South. When two or three people talk, each one gets a voice of their own. Other apps get quieter while it reads and come back afterwards.</td></tr>
-<tr><td><img src="docs/dang-doc.gif" alt="An English article turning into Vietnamese, then shown with several ways to emphasise words"></td><td><b>Read a page in place.</b> Titles, paragraphs and tables keep their position. Nine ways to emphasise figures, names and key ideas, one click each.</td></tr>
+<tr><td width="50%"><img src="docs/giong-doc.en.png" alt="Two sound meters: the original gets quiet while the Vietnamese voice reads"></td><td><b>Listen instead of looking.</b> Twelve Vietnamese voices from the North, Centre and South. When two or three people talk, each one gets a voice of their own, a man's or a woman's to match, and keeps it. Other apps get quieter while it reads and come back afterwards.</td></tr>
+<tr><td><img src="docs/dang-doc.gif" alt="An English article turning into Vietnamese, then shown with several ways to emphasise words"></td><td><b>Read a page in place.</b> Titles, paragraphs and tables keep their position. Nine ways to emphasise figures, names and key ideas, one click each. Live subtitles have seven of them.</td></tr>
 <tr><td><img src="docs/micro.en.png" alt="A Vietnamese sentence spoken into the microphone and its English translation on the glass"></td><td><b>Talk both ways.</b> They speak English, you see Vietnamese. You speak Vietnamese, the app says it in English.</td></tr>
 <tr><td><img src="docs/tuy-chon.en.png" alt="The options panel with three knobs for voice, original sound and background, and a choice of fonts"></td><td><b>Make it yours.</b> Six colours, six fonts, and one knob from solid dark through clear glass to solid light. The interface comes in 11 languages.</td></tr>
 </table>
@@ -57,7 +57,7 @@
 
 ## Measured speed
 
-**Computer:** RTX 5060 Ti 16 GB, Core i5-14400F, 32 GB of memory, Windows 11, driver 595.79. **Test:** one 49-second English conversation between three computer-made voices who never pause, played once through the real app. **Real human speech has not been measured yet.**
+**Computer:** RTX 5060 Ti 16 GB, Core i5-14400F, 32 GB of memory, Windows 11, driver 595.79. **Test:** one 49-second English conversation between three computer-made voices who never pause, played once through the real app. **The delay has not been measured with real human speech yet.** Giving each person a voice has been tested with real people: 12 conversations put together from LibriSpeech recordings, one to three speakers, 206 clauses, one run; no clause got a voice of the wrong gender and nobody's voice changed.
 
 | Mean wait after something is said | Whole sentences | Clause by clause (now) |
 |---|---|---|
@@ -135,7 +135,7 @@ Drag the card to move it, drag an edge to resize it, and use the mouse wheel on 
 
 - Tested mostly with English. Japanese, Chinese and Korean work, but their accuracy has not been measured.
 - **Reading mode has not been verified on real websites yet**, only on sample English pages made for testing. Scrolling a real page is the least tested part. Other languages need the matching Windows OCR language pack.
-- Telling men from women is done by pitch, so a very high male voice may get a female one.
+- Men and women are told apart by pitch and timbre. Someone whose voice lies in between may get the wrong one for the first sentence. When many people talk over each other, one may be taken for another.
 - Protected (DRM) video and several screens have not been tested.
 - To answer in Japanese, Chinese or Korean, the matching Windows voice must be installed.
 - Translations and transcripts can be wrong. Do not rely on them for medical, legal or safety decisions.
@@ -193,6 +193,6 @@ copy target\release\glosslens.exe bin\
 
 Reports from other computers and native speakers' corrections of the interface texts help most. Start with [CONTRIBUTING.md](CONTRIBUTING.md), [open an issue](https://github.com/shin-valterra-frontend/GlossLens/issues/new/choose), or see the [changelog](CHANGELOG.md).
 
-**Next:** the Mac version, tests with real human speech, and measured accuracy for Japanese, Chinese and Korean.
+**Next:** the Mac version, the delay with real human speech, and measured accuracy for Japanese, Chinese and Korean.
 
 If GlossLens helps you, a star helps other people find it.

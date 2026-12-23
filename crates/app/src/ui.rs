@@ -163,7 +163,7 @@ impl Ui {
             let main = if !text.vi.is_empty() { text.vi.as_str() } else if text.status.is_empty() { idle } else { &text.status };
             let label = if text.skipped { format!("{main}  •") } else { main.to_string() }; // the dot marks a sentence that was not read aloud
             v.push(Node { key: 1, rect: [CX, CY, cw, ch], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: if text.vi.is_empty() { label } else { String::new() }, px: overlay::text::type_size(cw, ch), radius: 26.0f32.min(ch * 0.3), opacity: 0.92, wrap: true, act: Some(Act::Drag), ..base.clone() });
-            if all && !text.vi.is_empty() { let mut spans = emph::clause(&text.vi); if text.skipped { spans.push((" •".into(), rich::PLAIN)); } v.push(self.subtitle(spans, font, [CX, CY, cw, ch], &base)); }
+            if all && !text.vi.is_empty() { let mut spans = emph::clause(&text.vi, &text.ideas, if p.sub_emphasis == emph::NONE { [false; 3] } else { p.sub_stress }); if text.skipped { spans.push((" •".into(), rich::PLAIN)); } v.push(self.subtitle(p.sub_emphasis, spans, font, [CX, CY, cw, ch], &base)); }
         }
         if show && !v.is_empty() {
             let mut sign = Node { key: 3, rect: [CX + cw - 28.0, CY + ch - 28.0, 24.0, 24.0], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 0.72), label: "◢".into(), px: 13.0, opacity: 0.0, font: Font::Segoe, ..base.clone() };
@@ -186,17 +186,18 @@ impl Ui {
         }
         // The bar: a sheet of dark glass with the buttons on it.
         let glass = |key, rect, p, radius| Node { key, rect, skin: Skin::Glass(p), radius, opacity: 1.0, art: if matches!(p, Pane::Glow(_)) { Art::Glow } else { Art::Sheet }, ..base.clone() };
-        let bw = if sys::CAN_READ { 736.0 } else { 604.0 }; let mut x = self.on_screen(CX + (cw - bw) / 2.0, bw);
+        let bw = if sys::CAN_READ { 736.0 } else { 604.0 } + if reading { 0.0 } else { 106.0 }; let mut x = self.on_screen(CX + (cw - bw) / 2.0, bw);
         v.push(Node { key: 9, rect: [x, CY - 82.0, bw, 62.0], skin: Skin::Flat(DOCK, 1.0), radius: 20.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() });
         v.push(glass(8, [x, CY - 82.0, bw, 62.0], Pane::Plate, 20.0)); x += 10.0;
         if sys::CAN_READ { v.push(Node { label: if reading { "Đang đọc" } else { "Đang nghe" }.into(), px: 15.5, act: Some(Act::Wake(Wake::Reading)), ..glass(16, [x, CY - 72.0, 124.0, 42.0], Pane::Tile, 12.0) }); x += 132.0; }
         for (key, w, label, act) in [(10, 164.0, if reading { ["Đè dịch", "Song ngữ", "Gốc"][p.view as usize] } else if on { "Tắt dịch" } else { "Bật dịch" }, Wake::Toggle), (11, 122.0, if reading { if self.s.modes.paused.load(Relaxed) { "Quét tiếp" } else { "Tạm dừng" } } else if mic { "Micro" } else { "Máy tính" }, Wake::Source),
-            (12, 122.0, if self.panel { "Đóng bảng" } else { "Tùy chọn" }, Wake::Panel), (14, 98.0, "Ẩn nút", Wake::Redraw), (13, 46.0, "×", Wake::Quit)] {
-            v.push(Node { label: label.into(), px: if key == 13 { 22.0 } else { 15.5 }, font: if key == 13 { Font::Segoe } else { font }, act: Some(if key == 14 { Act::Tuck } else if reading && key == 10 { Act::View } else if reading && key == 11 { Act::Pause } else if key == 13 && self.panel { Act::Wake(Wake::Panel) } else { Act::Wake(act) }),
-                ..glass(key, [x, CY - 72.0, w, 42.0], if key == 10 { Pane::Chosen } else { Pane::Tile }, 12.0) });
+            (12, 122.0, if self.panel { "Đóng bảng" } else { "Tùy chọn" }, Wake::Panel), (4, 98.0, "Nhấn từ", Wake::Redraw), (14, 98.0, "Ẩn nút", Wake::Redraw), (13, 46.0, "×", Wake::Quit)] {
+            if key == 4 && reading { continue; }      // there it is on the glass itself
+            v.push(Node { label: label.into(), px: if key == 13 { 22.0 } else { 15.5 }, font: if key == 13 { Font::Segoe } else { font }, act: Some(if key == 4 { Act::Strip } else if key == 14 { Act::Tuck } else if reading && key == 10 { Act::View } else if reading && key == 11 { Act::Pause } else if key == 13 && self.panel { Act::Wake(Wake::Panel) } else { Act::Wake(act) }),
+                ..glass(key, [x, CY - 72.0, w, 42.0], if key == 10 || (key == 4 && p.sub_strip) { Pane::Chosen } else { Pane::Tile }, 12.0) });
             x += w + 8.0;
         }
-        if reading && p.strip && !self.panel { self.strip(&p, all, &base, &mut v); }
+        if p.marks(reading).2 && !self.panel { self.strip(&p, all, &base, &mut v); }
         if self.panel {
             let (x, y) = (self.on_screen(CX + (cw - PW) / 2.0, PW), if self.below() { if reading { CY + HEAD + 8.0 } else { CY + ch + 14.0 } } else { CY - 92.0 - PH }); let at = |dx: f32, dy: f32, w: f32, h: f32| [x + dx, y + dy, w, h];
             v.push(Node { key: 20, rect: at(0.0, 0.0, PW, PH), skin: Skin::Flat(DOCK, 1.0), radius: 26.0, opacity: 0.97, act: Some(Act::Drag), ..base.clone() });
@@ -257,11 +258,13 @@ impl Ui {
     }
     fn dpr(&self) -> f32 { self.g.as_ref().map_or(1.0, |g| g.win.scale_factor() as f32) }
     /// The subtitle, with one or two phrases that stand out.
-    fn subtitle(&self, spans: Vec<(String, u8)>, font: Font, rect: [f32; 4], base: &Node) -> Node {
+    fn subtitle(&self, style: u8, spans: Vec<(String, u8)>, font: Font, rect: [f32; 4], base: &Node) -> Node {
         let (v, set, d, glass) = (self.t.veil, self.tone(), self.dpr(), self.glassy()); let ink = if self.light() { &emph::ON_LIGHT } else { &emph::ON_DARK }; let ground = if self.light() { v.light } else { v.dark };
         // The worst page behind the card: white behind a dark one, black behind a light one.
         let worst = if glass { emph::mix(if self.light() { [0.0; 3] } else { [255.0; 3] }, ground, v.at(v.card, set)) } else { ground }; let halo = if glass { v.halo_at(set) } else { 0.0 };
-        let mut paint = emph::paint(0, ink, worst, 600, false); paint.halo = halo; for h in &mut paint.mark_halo { *h = h.max(halo); }
+        // With a full outline the letters stand on that, not on the page. Where the plain words step back, they are lighter too.
+        let worst = if halo > 2.0 { ground } else { worst };
+        let mut paint = emph::paint(style, ink, worst, if matches!(style, emph::SPOT | emph::SKIM) { 500 } else { 600 }, false); paint.halo = halo; for h in &mut paint.mark_halo { *h = h.max(halo); }
         let r = Rich { spans, font, px: overlay::text::type_size(rect[2], rect[3]) * d, w: (rect[2] * d) as u32, h: (rect[3] * d) as u32, line: 1.35, centre: true, paint, lift: None };
         Node { key: 2, rect, pic: Some(Pic::Text(r, 1.0)), ..base.clone() }
     }
@@ -324,20 +327,21 @@ impl Ui {
         *self.chips.borrow_mut() = out;
     }
 
-    /// Where the buttons for what stands out are: under the glass, or inside at its foot when there is no room.
-    fn strip_at(&self, p: &config::Prefs) -> (f32, f32) {
+    /// Where the buttons for what stands out are, and how wide: under the glass, or inside at its foot when there is no room; for the subtitles above the bar, or under the card.
+    fn strip_at(&self, p: &config::Prefs) -> (f32, f32, f32) {
+        if !self.reading() { let (cw, ch) = p.size; let w = STRIP.0 - (STRIP.0 - 11.0) / 5.0; return (self.on_screen(CX + (cw - w) / 2.0, w), if self.no_room(92.0 + STRIP.1) { CY + ch + 14.0 } else { CY - 92.0 - STRIP.1 }, w); }
         let (cw, ch) = p.lens; let x = self.on_screen(CX + (cw - STRIP.0) / 2.0, STRIP.0); let y = CY + ch + 12.0;
         let end = self.g.as_ref().and_then(|g| Some(((g.win.current_monitor()?, g.win.outer_position().ok()?), g.win.scale_factor() as f32))).filter(|_| !self.away).map_or(H, |((m, o), d)| ((m.position().y + m.size().height as i32 - o.y) as f32 / d).min(H));
-        (x, if y + STRIP.1 + 6.0 <= end { y } else { CY + ch - STRIP.1 - 12.0 - if p.emphasis == emph::LIST { FOOT } else { 0.0 } })
+        (x, if y + STRIP.1 + 6.0 <= end { y } else { CY + ch - STRIP.1 - 12.0 - if p.emphasis == emph::LIST { FOOT } else { 0.0 } }, STRIP.0)
     }
-    /// Nine ways to present the page, each written the way it looks, and what may stand out.
+    /// The ways to present the page, each written the way it looks, and what may stand out. Two of the nine are of no use in a subtitle.
     fn strip(&self, p: &config::Prefs, all: bool, base: &Node, v: &mut Vec<Node>) {
-        let (x, y) = self.strip_at(p); let d = self.dpr(); let glass = |key, rect, p, radius| Node { key, rect, skin: Skin::Glass(p), radius, opacity: 1.0, art: Art::Sheet, ..base.clone() };
-        v.push(Node { key: 160, rect: [x, y, STRIP.0, STRIP.1], skin: Skin::Flat(DOCK, 1.0), radius: 20.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() }); v.push(glass(161, [x, y, STRIP.0, STRIP.1], Pane::Plate, 20.0));
+        let (x, y, wide) = self.strip_at(p); let (style, stress, _) = p.marks(self.reading()); let (cols, count) = if self.reading() { (5, 9) } else { (4, 7) }; let d = self.dpr(); let glass = |key, rect, p, radius| Node { key, rect, skin: Skin::Glass(p), radius, opacity: 1.0, art: Art::Sheet, ..base.clone() };
+        v.push(Node { key: 160, rect: [x, y, wide, STRIP.1], skin: Skin::Flat(DOCK, 1.0), radius: 20.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() }); v.push(glass(161, [x, y, wide, STRIP.1], Pane::Plate, 20.0));
         let (w, h) = ((STRIP.0 - 18.0 - 4.0 * 7.0) / 5.0, 40.0); let ground = [40.0, 42.0, 48.0]; let white = [255.0; 3];
         let font = if i18n::latin(&p.lang) { base.font } else { Font::Segoe }; let plain = i18n::whole(&p.lang);
-        for (i, name) in emph::STYLES.iter().enumerate() {
-            let (k, on) = (i as u8, p.emphasis == i as u8); let r = [x + 9.0 + (w + 7.0) * (i % 5) as f32, y + 9.0 + (h + 6.0) * (i / 5) as f32, w, h];
+        for (i, name) in emph::STYLES.iter().enumerate().take(count) {
+            let (k, on) = (i as u8, style == i as u8); let r = [x + 9.0 + (w + 7.0) * (i % cols) as f32, y + 9.0 + (h + 6.0) * (i / cols) as f32, w, h];
             v.push(Node { act: Some(Act::Emph(k)), label: if on || plain || k == emph::NONE { name.to_string() } else { String::new() }, px: 13.0, ..glass(162 + i as u16, r, if on { Pane::Chosen } else { Pane::Tile }, 12.0) });
             if !all || on || plain || k == emph::NONE { continue; } let name = i18n::tr(&p.lang, name);
             let mut paint = emph::paint(k, &emph::ON_DARK, ground, 400, false); paint.strong = 700; paint.mark_halo = [0.0; 2]; let kind = if matches!(k, emph::PEN | emph::SHIFT) { rich::NAME } else { rich::NUMBER };
@@ -345,8 +349,8 @@ impl Ui {
             let mut t = Rich { spans, font, px: 13.0 * d, w: 9999, h: 0, line: 1.35, centre: true, paint, lift: None }; let long = t.wide(); t.px *= (w * 0.9 * d / long.max(1.0)).min(1.0);
             let t = Rich { w: (w * d * 1.4) as u32, h: (h * d) as u32, ..t }; v.push(Node { key: 174, rect: [r[0] - w * 0.2, r[1] - if font == Font::BeVietnam { 1.0 } else { 0.0 }, w * 1.4, r[3]], pic: Some(Pic::Text(t, 1.0)), ..base.clone() });
         }
-        let (x0, z) = (x + 9.0 + (w + 7.0) * 4.0, (w - 10.0) / 3.0);
-        for (i, t) in ["Số", "Tên", "Ý"].into_iter().enumerate() { v.push(Node { label: t.into(), px: 12.5, act: Some(Act::Stress(i as u8)), ..glass(171 + i as u16, [x0 + (z + 5.0) * i as f32, y + 55.0, z, h], if p.stress[i] { Pane::Chosen } else { Pane::Tile }, 12.0) }); }
+        let (x0, z) = (x + 9.0 + (w + 7.0) * (cols - 1) as f32, (w - 10.0) / 3.0);
+        for (i, t) in ["Số", "Tên", "Ý"].into_iter().enumerate() { v.push(Node { label: t.into(), px: 12.5, act: Some(Act::Stress(i as u8)), ..glass(171 + i as u16, [x0 + (z + 5.0) * i as f32, y + 55.0, z, h], if stress[i] { Pane::Chosen } else { Pane::Tile }, 12.0) }); }
     }
 
     /// Hands the paragraphs in the glass to the voice, from the top, each as soon as it is translated. When the page is scrolled it goes on with what is new.
@@ -405,9 +409,10 @@ impl Ui {
     }
 
     /// The gallery opens under the card when there is no room above it.
-    fn below(&self) -> bool {
+    fn below(&self) -> bool { self.no_room(96.0 + PH) }
+    fn no_room(&self, above: f32) -> bool {
         let Some(g) = &self.g else { return false }; let k = g.win.scale_factor() as f32; let Ok(o) = g.win.outer_position() else { return false };
-        let top = g.win.current_monitor().map_or(0, |m| m.position().y); (o.y as f32 + (CY - 96.0 - PH) * k) < top as f32
+        let top = g.win.current_monitor().map_or(0, |m| m.position().y); (o.y as f32 + (CY - above) * k) < top as f32
     }
 
     /// Desktop rectangle behind everything that is showing, with room for the blur.
@@ -489,9 +494,9 @@ impl Ui {
             Act::Wake(Wake::Reading) => self.change_mode(),
             Act::Pause => { let p = !s.modes.paused.fetch_xor(true, Relaxed); s.log(format!("paused={p}")); if !p { self.watcher.again(); } self.near_at = Instant::now(); }
             Act::View => { let mut p = s.prefs.lock().unwrap(); p.view = (p.view + 1) % 3; s.log(format!("view={}", p.view)); self.dirty = Some(Instant::now()); }
-            Act::Strip => { let mut p = s.prefs.lock().unwrap(); p.strip = !p.strip; self.dirty = Some(Instant::now()); }
-            Act::Emph(k) => { s.prefs.lock().unwrap().emphasis = k; s.log(format!("emphasis={k}")); self.dirty = Some(Instant::now()); }
-            Act::Stress(k) => { let mut p = s.prefs.lock().unwrap(); let k = k as usize; p.stress[k] = !p.stress[k]; s.log(format!("stress={:?}", p.stress)); self.dirty = Some(Instant::now()); }
+            Act::Strip => { let mut p = s.prefs.lock().unwrap(); let on = p.marks_mut(self.reading()).2; *on = !*on; self.panel = false; self.dirty = Some(Instant::now()); }
+            Act::Emph(k) => { *s.prefs.lock().unwrap().marks_mut(self.reading()).0 = k; s.write_live(); s.log(format!("emphasis={k}")); self.dirty = Some(Instant::now()); }
+            Act::Stress(k) => { let mut p = s.prefs.lock().unwrap(); let what = p.marks_mut(self.reading()).1; what[k as usize] ^= true; s.log(format!("stress={what:?}")); drop(p); s.write_live(); self.dirty = Some(Instant::now()); }
             Act::Show(t) => self.lift = Some((t, Instant::now())),
             Act::Snap => { let mut p = s.prefs.lock().unwrap(); p.snap = !p.snap; self.dirty = Some(Instant::now()); self.watcher.again(); }
             Act::Menus => { let mut p = s.prefs.lock().unwrap(); p.skip_menus = !p.skip_menus; self.dirty = Some(Instant::now()); self.watcher.again(); }
@@ -579,9 +584,9 @@ impl Ui {
         let v: serde_json::Value = serde_json::from_str(line).unwrap(); let (f, b) = (|k: &str| v[k].as_f64().map(|x| x as f32), |k: &str| v[k].as_bool());
         if let (Some(w), Some(h)) = (f("w"), f("h")) { self.set_size(w, h); }
         { let mut p = self.s.prefs.lock().unwrap(); if let Some(x) = v["look"].as_str() { p.look = x.into(); } if let Some(x) = v["font"].as_str() { p.font = x.into(); } if let Some(x) = v["voice"].as_str() { p.voice = x.into(); } }
-        if let Some(t) = f("tone") { self.set_tone(t as i8); } if let Some(k) = f("keep") { self.s.prefs.lock().unwrap().keep = (k >= 0.0).then_some(k as u8); } if let Some(x) = f("tab") { self.tab = x as u8; } if let Some(x) = f("loud") { self.s.prefs.lock().unwrap().loud = x as u8; } if let Some(x) = b("panel") { self.panel = x; } if let Some(x) = f("emphasis") { self.s.prefs.lock().unwrap().emphasis = x as u8; } if let Some(x) = v["lang"].as_str() { self.s.prefs.lock().unwrap().lang = x.into(); } if b("aloud") == Some(true) { self.aloud = Some(vec![]); } if let Some(x) = b("ideas") { self.s.prefs.lock().unwrap().stress[2] = x; } if let Some(x) = f("view") { self.s.prefs.lock().unwrap().view = x as u8; } if let Some(x) = b("bare") { self.tucked = x; }
+        if let Some(t) = f("tone") { self.set_tone(t as i8); } if let Some(k) = f("keep") { self.s.prefs.lock().unwrap().keep = (k >= 0.0).then_some(k as u8); } if let Some(x) = f("tab") { self.tab = x as u8; } if let Some(x) = f("loud") { self.s.prefs.lock().unwrap().loud = x as u8; } if let Some(x) = b("panel") { self.panel = x; } if let Some(x) = f("emphasis") { *self.s.prefs.lock().unwrap().marks_mut(self.reading()).0 = x as u8; } if let Some(x) = v["lang"].as_str() { self.s.prefs.lock().unwrap().lang = x.into(); } if b("aloud") == Some(true) { self.aloud = Some(vec![]); } if let Some(x) = b("ideas") { self.s.prefs.lock().unwrap().marks_mut(self.reading()).1[2] = x; } if let Some(x) = b("strip") { *self.s.prefs.lock().unwrap().marks_mut(self.reading()).2 = x; } if let Some(x) = f("view") { self.s.prefs.lock().unwrap().view = x as u8; } if let Some(x) = b("bare") { self.tucked = x; }
         for (k, a) in [("on", &self.s.on), ("mic", &self.s.mic), ("busy", &self.s.sampling)] { if let Some(x) = b(k) { a.store(x, Relaxed); } }
-        self.near_at = Instant::now(); if let Some(x) = v["text"].as_str() { let x = x.to_string(); self.s.edit(|t| *t = Text { vi: x, ..Default::default() }); }
+        self.near_at = Instant::now(); if let Some(x) = v["text"].as_str() { let x = x.to_string(); self.s.edit(|t| *t = Text { vi: x, ideas: v["idea"].as_str().map(String::from).into_iter().collect(), ..Default::default() }); }
         self.shoot = v["name"].as_str().map(String::from); if let Some(g) = &self.g { g.win.request_redraw(); }
     }
     fn set_size(&mut self, w: f32, h: f32) {
@@ -661,7 +666,8 @@ impl ApplicationHandler<Wake> for Ui {
         }
         let inside = |r: [f32; 4], m: f32| x >= r[0] - m && x < r[0] + r[2] + m && y >= r[1] - m && y < r[1] + r[3] + m;
         let was = self.controls(); let (cw, ch) = self.size();
-        let foot = if self.reading() && self.s.prefs.lock().unwrap().strip && !self.tucked { STRIP.1 + 14.0 } else { 0.0 }; let near = !self.robot && inside([CX, CY - 80.0, cw, ch + 84.0 + foot], 16.0);
+        let open = !self.tucked && self.s.prefs.lock().unwrap().marks(self.reading()).2; let far = if open { STRIP.1 + 14.0 } else { 0.0 }; let up = open && !self.reading() && !self.no_room(92.0 + STRIP.1);
+        let near = !self.robot && inside([CX, CY - 80.0 - if up { far } else { 0.0 }, cw, ch + 84.0 + far], 16.0);
         if self.reading() && self.s.prefs.lock().unwrap().emphasis == emph::FOLLOW {
             let under = self.s.patches.lock().unwrap().iter().find(|q| !q.vi.is_empty() && p.x as f32 >= q.r[0] - 24.0 && (p.x as f32) < q.r[0] + q.r[2] + 24.0 && p.y as f32 >= q.r[1] - 5.0 && (p.y as f32) < q.r[1] + q.r[3].max(q.h * 1.4) + 5.0).map(|q| q.src.clone());
             if under.is_some() && under != self.cur && inside([CX, CY + HEAD, cw, ch - HEAD], 0.0) { self.cur = under; win.request_redraw(); }

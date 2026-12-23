@@ -12,7 +12,7 @@ pub enum Wake { Redraw, /** a new picture of the desktop */ Glass, Panel, Toggle
 pub const SUB: u8 = 0; pub const VOICE: u8 = 1; pub const SILENT: u8 = 2;
 
 #[derive(Default, Clone, PartialEq)]
-pub struct Text { pub vi: String, pub status: String, pub skipped: bool, pub id: u64 }
+pub struct Text { pub vi: String, /** phrases the translator thinks matter */ pub ideas: Vec<String>, pub status: String, pub skipped: bool, pub id: u64 }
 
 pub struct Shared {
     pub root: PathBuf, pub cfg: config::Runtime, pub proxy: EventLoopProxy<Wake>,
@@ -24,7 +24,7 @@ pub struct Shared {
     pub text: Mutex<Text>,
     pub modes: crate::mode::ModeController, /** what lies under the glass, translated */ pub patches: Mutex<Vec<crate::read::Patch>>,
     /// Subtitle screens still to be shown, oldest first.
-    pub cues: Mutex<VecDeque<(u64, String)>>,
+    pub cues: Mutex<VecDeque<(u64, String, Vec<String>)>>,
     /// Session gain commands with their times, so that captured sound is undone with the gain it was heard at.
     pub gains: Mutex<VecDeque<(Instant, f32)>>,
     pub spoke_at: Mutex<Option<Instant>>, /** when a voice was last asked for by hand */ pub asked_at: Mutex<Option<Instant>>,
@@ -78,9 +78,9 @@ impl Shared {
         while !self.quit.load(Relaxed) {
             std::thread::sleep(Duration::from_millis(30));
             let (next, left) = { let mut q = self.cues.lock().unwrap(); if since.elapsed() < need { (None, 0) } else { let x = q.pop_front(); (x, q.len()) } };
-            if let Some((id, c)) = next {
+            if let Some((id, c, ideas)) = next {
                 need = reading_time(&c, left); since = Instant::now();
-                self.edit(|t| { t.vi = c; if t.id != id { t.skipped = false; } t.id = id; });
+                self.edit(|t| { t.vi = c; t.ideas = ideas; if t.id != id { t.skipped = false; } t.id = id; });
             } else if since.elapsed() > need + Duration::from_secs(6) && need > Duration::ZERO { need = Duration::ZERO; self.edit(|t| { t.vi.clear(); t.status.clear(); }); }
         }
     }
@@ -93,9 +93,10 @@ impl Shared {
     pub fn voice_on(&self) -> bool { self.on.load(Relaxed) && self.mode.load(Relaxed) != SUB }
     pub fn may_speak(&self) -> bool { self.sampling.load(Relaxed) || (self.on.load(Relaxed) && (self.mode.load(Relaxed) != SUB || self.mic.load(Relaxed))) }
     pub fn live_file(&self) -> PathBuf { self.root.join("data/live.json") }
-    /// Tells the speech worker which way to translate.
+    /// Tells the speech worker which way to translate, and whether to mark what matters.
     pub fn write_live(&self) {
-        let j = serde_json::json!({ "mic": self.mic.load(Relaxed), "reading": self.modes.reading(), "reply": self.prefs.lock().unwrap().reply });
+        let ideas = { let (style, what, _) = self.prefs.lock().unwrap().marks(false); style != crate::emph::NONE && what[2] };
+        let j = serde_json::json!({ "ideas": ideas, "mic": self.mic.load(Relaxed), "reading": self.modes.reading(), "reply": self.prefs.lock().unwrap().reply });
         let _ = std::fs::write(self.live_file(), j.to_string());
     }
     pub fn save_prefs(&self) { self.prefs.lock().unwrap().save(&self.root.join("data/user_prefs.toml")); }

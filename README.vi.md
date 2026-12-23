@@ -40,8 +40,8 @@
 <p align="center"><img src="docs/demo.gif" width="860" alt="Phim ngắn: phụ đề tiếng Việt trên phim, giọng Việt đọc và tiếng gốc nhỏ lại, xoay núm đổi nền tối sang sáng, nói tiếng Việt và app đáp bằng tiếng Anh"></p>
 
 <table>
-<tr><td width="50%"><img src="docs/giong-doc.png" alt="Hai thước đo âm thanh: tiếng gốc nhỏ lại khi giọng Việt đọc"></td><td><b>Nghe thay vì nhìn.</b> Mười hai giọng Việt đủ ba miền. Hai, ba người nói thì mỗi người một giọng. Khi đọc, tiếng của app khác tự nhỏ lại rồi trở về như cũ.</td></tr>
-<tr><td><img src="docs/dang-doc.gif" alt="Bài báo tiếng Anh đổi sang tiếng Việt, rồi hiện với nhiều cách nhấn từ"></td><td><b>Đọc báo ngay tại chỗ.</b> Tiêu đề, đoạn văn và bảng giữ nguyên vị trí. Chín cách nhấn số liệu, tên riêng và ý chính, bấm là đổi.</td></tr>
+<tr><td width="50%"><img src="docs/giong-doc.png" alt="Hai thước đo âm thanh: tiếng gốc nhỏ lại khi giọng Việt đọc"></td><td><b>Nghe thay vì nhìn.</b> Mười hai giọng Việt đủ ba miền. Hai, ba người nói thì mỗi người một giọng, đúng nam nữ và giữ nguyên suốt buổi. Khi đọc, tiếng của app khác tự nhỏ lại rồi trở về như cũ.</td></tr>
+<tr><td><img src="docs/dang-doc.gif" alt="Bài báo tiếng Anh đổi sang tiếng Việt, rồi hiện với nhiều cách nhấn từ"></td><td><b>Đọc báo ngay tại chỗ.</b> Tiêu đề, đoạn văn và bảng giữ nguyên vị trí. Chín cách nhấn số liệu, tên riêng và ý chính, bấm là đổi. Phụ đề khi nghe cũng có bảy cách.</td></tr>
 <tr><td><img src="docs/micro.png" alt="Một câu tiếng Việt nói vào micro và bản dịch tiếng Anh trên kính"></td><td><b>Nói chuyện hai chiều.</b> Người kia nói tiếng Anh, bạn thấy tiếng Việt. Bạn nói tiếng Việt, app đọc tiếng Anh ra loa.</td></tr>
 <tr><td><img src="docs/tuy-chon.png" alt="Bảng tùy chọn có ba núm: giọng Việt, tiếng gốc, nền phụ đề, và phần chọn phông chữ"></td><td><b>Đẹp theo ý bạn.</b> Sáu màu, sáu phông chữ, một núm xoay từ tối đặc qua kính trong đến sáng đặc. Giao diện có 11 ngôn ngữ.</td></tr>
 </table>
@@ -57,7 +57,7 @@
 
 ## Tốc độ đo được
 
-**Máy đo:** RTX 5060 Ti 16 GB, Core i5-14400F, RAM 32 GB, Windows 11, driver 595.79. **Bài thử:** một đoạn hội thoại tiếng Anh 49 giây của ba giọng máy nói liền không nghỉ, phát một lần qua app thật. **Chưa đo với giọng người thật.**
+**Máy đo:** RTX 5060 Ti 16 GB, Core i5-14400F, RAM 32 GB, Windows 11, driver 595.79. **Bài thử:** một đoạn hội thoại tiếng Anh 49 giây của ba giọng máy nói liền không nghỉ, phát một lần qua app thật. **Độ trễ chưa đo với giọng người thật.** Riêng việc chia giọng đã thử với giọng thật: 12 cuộc nói chuyện ghép từ bản ghi LibriSpeech, một đến ba người, 206 vế câu, chạy một lần; không vế nào sai nam nữ và không ai bị đổi giọng.
 
 | Chờ trung bình sau khi lời được nói | Dịch cả câu | Dịch từng vế (hiện nay) |
 |---|---|---|
@@ -133,7 +133,7 @@ Kéo khung để di chuyển, kéo cạnh để đổi kích thước, lăn chu�
 
 - Chủ yếu được thử với tiếng Anh. Tiếng Nhật, Trung, Hàn chạy được nhưng chưa đo độ chính xác.
 - **Đang đọc chưa được kiểm chứng trên trang web thật**, mới thử với trang tiếng Anh dựng sẵn. Cuộn trang thật là phần ít được thử nhất. Tiếng khác cần gói nhận chữ tương ứng của Windows.
-- App đoán nam hay nữ theo cao độ, nên giọng nam rất cao có thể được gán giọng nữ.
+- App đoán nam hay nữ theo cao độ và âm sắc. Ai có giọng ở khoảng giữa thì câu đầu có thể sai giọng. Khi rất nhiều người nói chen nhau, app có thể nhầm người này với người kia.
 - Video có bảo vệ bản quyền (DRM) và nhiều màn hình chưa được thử.
 - Muốn đọc câu trả lời bằng tiếng Nhật, Trung, Hàn thì cần cài giọng tương ứng của Windows.
 - Phần nghe và phần dịch có thể sai. Đừng dựa vào chúng cho việc y tế, pháp lý hay an toàn.
@@ -191,6 +191,6 @@ copy target\release\glosslens.exe bin\
 
 Hữu ích nhất lúc này là kết quả chạy trên máy khác, và người bản ngữ sửa lại chữ trên giao diện. Xem [CONTRIBUTING.md](CONTRIBUTING.md), [báo lỗi hoặc góp ý](https://github.com/shin-valterra-frontend/GlossLens/issues/new/choose), hoặc [nhật ký thay đổi](CHANGELOG.md).
 
-**Sắp tới:** bản cho Mac, thử với giọng người thật, đo độ chính xác tiếng Nhật, Trung, Hàn.
+**Sắp tới:** bản cho Mac, đo độ trễ với giọng người thật, đo độ chính xác tiếng Nhật, Trung, Hàn.
 
 Nếu GlossLens giúp được bạn, một ngôi sao sẽ giúp người khác tìm thấy nó.
