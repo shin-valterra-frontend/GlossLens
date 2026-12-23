@@ -563,7 +563,11 @@ impl Ui {
             Act::Knob(_) | Act::Tone => {}
             Act::Tab(t) => self.tab = t,
             Act::Usual(k) => { let mut p = s.prefs.lock().unwrap(); match k { LOUD => { p.loud = 100; s.loud.store(100, Relaxed); } KEEP => { p.keep = None; *s.tried_at.lock().unwrap() = Some(Instant::now()); } _ => (p.tone, p.light) = (0, false) } drop(p); s.log(format!("usual {k}")); self.dirty = Some(Instant::now()); }
-            Act::Reply(r) => { s.prefs.lock().unwrap().reply = r.into(); s.write_live(); self.dirty = Some(Instant::now()); }
+            Act::Reply(r) => {
+                // The chosen language is also the interface's: menus and labels follow it. German has no interface translation yet, so the menus stay as they were.
+                { let mut p = s.prefs.lock().unwrap(); p.reply = r.into(); if i18n::LANGS.iter().any(|l| l.0 == r) { p.lang = r.into(); } }
+                s.write_live(); self.dirty = Some(Instant::now());
+            }
             Act::Voice(v) => {
                 s.prefs.lock().unwrap().voice = v.clone(); self.dirty = Some(Instant::now()); s.sampling.store(true, Relaxed);
                 let _ = self.say.send(Say::asked(format!("Xin chào, tôi là {v}.")));
