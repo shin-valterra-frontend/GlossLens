@@ -102,9 +102,12 @@ def translator():
         i, text, lang, start, end, going_on = j; t0 = time.time(); live = settings(); to = "vi"; ideas = []
         if lang not in ALLOWED: emit("skip", id=i, lang=lang); continue      # outside the list: no translation, no voice, no subtitle
         if lang != "vi": foreign = lang if lang in NAMES else foreign
-        elif live.get("mic"): to = live.get("reply", "auto"); to = foreign if to == "auto" else to
-        else: emit("vi", id=i, text=text, cues=cues(text), end=end, ms=0, same=True); continue
-        if to == lang: emit("vi", id=i, text=text, cues=cues(text), end=end, ms=0, lang=lang, same=True); continue      # already in the reply language: no translation, the original is read as it is
+        reply = live.get("reply", "auto")
+        if live.get("mic"):      # two-way: Vietnamese goes to the reply language (auto: the last foreign one), foreign comes back in Vietnamese
+            to = ("vi" if lang != "vi" else (foreign if reply == "auto" else reply))
+        else:                    # listening: everything goes to the chosen language; auto keeps Vietnamese
+            to = "vi" if reply == "auto" else reply
+        if to == lang: emit("vi", id=i, text=text, cues=cues(text), end=end, ms=0, lang=lang, same=True); continue      # already in that language: the original stays, nothing is translated or read again
         try:
             if to == "vi":
                 mark = live.get("ideas", True) and "index" not in MT; old = past if mark else [(a, b.replace("**", "")) for a, b in past]      # it goes on the way it began
