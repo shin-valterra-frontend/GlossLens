@@ -52,7 +52,7 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 ## Chưa chốt
 
 **Chờ chủ dự án trả lời**
-1. Duyệt mẫu Đang đọc lần 2, mã nguồn ở [docs/mau/dang-doc-mau-2.html](mau/dang-doc-mau-2.html). Khung như khung phụ đề, thanh nền -100 tới +100, bỏ khung xanh, bản dịch thay đúng chỗ chữ gốc, tiêu đề và ý chính nổi bật. App chưa đổi theo mẫu này.
+1. Duyệt mẫu Đang đọc lần 3, mã nguồn ở [docs/mau/dang-doc-mau-3.html](mau/dang-doc-mau-3.html): mẫu 2 cộng kiểu nhấn từ đã chốt (đúng bảng màu, viền bóng chỉ khi tương phản dưới 4,5:1) và nút "Nhấn từ" trên đầu kính. Màu chữ chọn theo nền thật dưới chữ, vì ở mức 0 bản dịch nằm ngay trên màu của trang. Khung như khung phụ đề, thanh nền -100 tới +100, bỏ khung xanh, bản dịch thay đúng chỗ chữ gốc, tiêu đề và ý chính nổi bật. App chưa đổi theo mẫu này.
 
 **Việc còn lại, đã rõ cách làm**
 - Nhấn từ quan trọng bằng chữ đậm và đổi màu ở cả hai chế độ. Bảng màu, giới hạn số từ và viền bóng ở cuối [DAC-TA.md](../DAC-TA.md).
