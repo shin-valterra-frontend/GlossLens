@@ -11,7 +11,7 @@ App máy tính dịch tiếng nước ngoài sang tiếng Việt ngay lúc nghe:
 | Phần | Windows | Mac chip Apple |
 |---|---|---|
 | Cửa sổ, kính, phông chữ, bảng ba núm | xong, đã duyệt | chạy được trên máy Mac ảo macOS 15 và 26 |
-| Nghe tiếng máy tính | xong | **chưa nghe được trên máy ảo**, xem bên dưới |
+| Nghe tiếng máy tính | xong | nghe được trên máy Mac ảo macOS 15 và 26, chưa thử trên máy thật |
 | Micro | xong, chưa thử micro USB thật | viết rồi, chưa thử |
 | Nhận dạng tiếng nói | faster-whisper large-v3-turbo | whisper.cpp, cùng model. Ra đúng chữ Anh, Nhật khi thử riêng; chưa đo tốc độ trên M1 thật |
 | Dịch | Gemma 4 12B, máy yếu dùng Index-Translate 2B | Gemma 4 E4B, chưa chạy thật trên Mac (máy ảo chỉ có 7 GB) |
@@ -42,12 +42,12 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 4. **Phím tắt** Control+Option+D, S, 1, 2, 3; micro hai chiều; giọng đọc tiếng nước ngoài (dùng giọng của macOS).
 5. Đóng app và tắt đột ngột app: không được để lại `ollama` hay `speech.py` chạy ngầm.
 
-## Lỗi đang tìm: Mac chưa nghe được tiếng
+## Mac: nghe tiếng đã sửa, còn phải thử trên máy thật
 
-- Trên máy Mac ảo của GitHub, luồng thu âm mở được mà không báo lỗi, nhưng trong 99 giây không có khối âm thanh nào tới app, dù `afplay` phát bình thường và quyền ghi màn hình là có.
-- Chưa biết lỗi do app hay do máy ảo dùng loa ảo. Máy thật sẽ trả lời ngay.
-- Đã đổi để thử: khung hình 128x72 thay cho 2x2, nhận cả luồng hình, và in ra khối đầu tiên hoặc lý do dừng. Kết quả nằm ở nhánh `results-macos-15` và `results-macos-26`, file `app.out` và `app.log`.
-- Nếu ScreenCaptureKit vẫn im trên máy thật, đường khác là Core Audio process tap (macOS 14.4 trở lên). Đường này cũng cho phép hạ tiếng gốc: tắt tiếng app khác rồi app tự phát lại nhỏ hơn.
+- Lỗi trước đây là của app: macOS có gửi khối âm thanh nhưng `samples()` trong `crates/audio-capture/src/mac.rs` đọc không ra. Đã sửa ở commit `6ee763c`. Trên cả hai máy Mac ảo, `app.log` nay ghi `heard up to 0.79`.
+- Trên macOS 15, app đã nghe rồi ra được câu chữ, nhưng nhận nhầm một phần sang tiếng Nga và mất 36 giây. Lần thử đó dùng model nghe nhỏ nhất (`ggml-base`), chạy không có card hình. Trên macOS 26, phần nghe hiểu sẵn sàng quá trễ nên chưa ra câu nào.
+- **Chưa thấy trọn chuỗi nghe, dịch, đọc trong app trên Mac.** Model dịch 1B dùng để thử còn dịch sang tiếng Nga và tiếng Hàn thay vì tiếng Việt. Máy thật chạy model lớn, nên phải xem lại cả hai điểm này: nhận đúng tiếng Anh, và bản dịch là tiếng Việt.
+- Hạ tiếng gốc trên Mac: đường khả thi là Core Audio process tap (macOS 14.4 trở lên), tắt tiếng app khác rồi app tự phát lại nhỏ hơn.
 
 ## Chưa chốt
 
@@ -59,7 +59,7 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 - Đang đọc: thêm phông Be Vietnam Pro Regular và ExtraBold, tô lại nền lên chữ gốc, sửa "Ẩn nút" còn để lại thanh trên đầu kính.
 - Đang đọc trên Mac: dùng Vision của Apple để nhận chữ (`crates/lens/src/mac.rs` còn trống). Bộ nhận chữ của Windows chỉ có tiếng Anh trên máy phát triển.
 - Hạ tiếng gốc trên Mac, xem phần process tap ở trên.
-- Bản dựng sẵn cho Mac: chép `GlossLens-mac.zip` từ nhánh kết quả vào `bin/`, rồi README mới công bố lệnh cài cho Mac.
+- Sau khi chạy ổn trên MacBook thật, làm bản dựng sẵn cho Mac: chép `GlossLens-mac.zip` từ nhánh kết quả vào `bin/`, rồi README mới công bố lệnh cài cho Mac.
 - README, phim demo chưa nói tới dịch từng vế, đa giọng và Đang đọc.
 - `install.ps1` đã đổi theo các model mới nhưng chưa thử lại trên một máy sạch.
 
