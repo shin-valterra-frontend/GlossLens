@@ -2,6 +2,7 @@
 
 ## Chưa phát hành
 
+- Nút bật tắt (Nghe/Đọc, Nhấn từ, Bỏ menu): bật thì xanh sáng, tắt thì tím đỏ.
 - Nút Trọn đoạn bị bỏ: đoạn văn đang đọc luôn được lấy trọn, kể cả phần chạy quá mép kính.
 
 ## 0.1.0, 23 December 2026
