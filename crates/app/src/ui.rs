@@ -156,7 +156,7 @@ impl Ui {
                 v.push(Node { key: 7, rect: [CX, CY, cw, HEAD], skin: Skin::Flat([0.0; 4], 0.0), opacity: 0.0, act: Some(Act::Drag), ..base.clone() });
                 let tiles = [(17, if self.aloud.is_some() { "Dừng đọc" } else { "Đọc" }, 76.0, Act::Aloud, self.aloud.is_some()), (19, "Bỏ menu", 84.0, Act::Menus, p.skip_menus), (4, "Nhấn từ", 78.0, Act::Strip, p.strip)]; let mut x = CX + cw - 14.0;
                 for (key, t, w, act, on) in tiles { x -= w; let hot = if self.hover == Some(key) { 0.16 } else { 0.0 };
-                    v.push(Node { key, rect: [x, CY + 7.0, w, HEAD - 14.0], skin: flat(if on { [64.0, 156.0, 255.0, 0.92 + 0.08 * hot] } else { [150.0, 50.0, 190.0, 0.88 + 0.08 * hot] }, with(ink, 0.6), [255.0, 255.0, 255.0, 1.0]), label: t.into(), px: 12.5, radius: 9.0, act: Some(act), ..pane.clone() }); x -= 6.0; }
+                    v.push(Node { key, rect: [x, CY + 7.0, w, HEAD - 14.0], skin: flat(if on { [64.0, 156.0, 255.0, 0.92 + 0.08 * hot] } else { [150.0, 50.0, 190.0, 0.88 + 0.08 * hot] }, with(ink, 0.6), [255.0, 255.0, 255.0, 1.0]), label: t.into(), px: 12.5, radius: 13.0, act: Some(act), ..pane.clone() }); x -= 6.0; }
                 if x - CX > 110.0 { v.push(Node { key: 6, rect: [CX + 20.0, CY, x - CX - 24.0, HEAD], skin: flat([0.0; 4], [0.0; 4], with(ink, 1.0)), label, px: 14.0, left: true, ..pane.clone() }); }
             }
         } else if on || self.panel || self.tucked || !text.status.is_empty() {
@@ -188,14 +188,14 @@ impl Ui {
         // The bar: a sheet of dark glass with the buttons on it.
         let glass = |key, rect, p, radius| Node { key, rect, skin: Skin::Glass(p), radius, opacity: 1.0, art: if matches!(p, Pane::Glow(_)) { Art::Glow } else { Art::Sheet }, ..base.clone() };
         let bw = if sys::CAN_READ { 760.0 } else { 604.0 } + if reading { 0.0 } else { 106.0 }; let mut x = self.on_screen(CX + (cw - bw) / 2.0, bw);
-        v.push(Node { key: 9, rect: [x, CY - 82.0, bw, 62.0], skin: Skin::Flat(DOCK, 1.0), radius: 20.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() });
-        v.push(glass(8, [x, CY - 82.0, bw, 62.0], Pane::Plate, 20.0)); x += 10.0;
-        if sys::CAN_READ { for (key, w, label, on) in [(40, 70.0, "Nghe", !reading), (41, 70.0, "Đọc", reading)] { v.push(Node { label: label.into(), px: 15.5, act: Some(Act::Wake(Wake::Reading)).filter(|_| !on), ..glass(key, [x, CY - 72.0, w, 42.0], if on { Pane::Chosen } else { Pane::Off }, 12.0) }); x += w + 8.0; } }
+        v.push(Node { key: 9, rect: [x, CY - 82.0, bw, 62.0], skin: Skin::Flat(DOCK, 1.0), radius: 31.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() });
+        v.push(glass(8, [x, CY - 82.0, bw, 62.0], Pane::Plate, 31.0)); x += 10.0;
+        if sys::CAN_READ { for (key, w, label, on) in [(40, 70.0, "Nghe", !reading), (41, 70.0, "Đọc", reading)] { v.push(Node { label: label.into(), px: 15.5, act: Some(Act::Wake(Wake::Reading)).filter(|_| !on), ..glass(key, [x, CY - 72.0, w, 42.0], if on { Pane::Chosen } else { Pane::Off }, 21.0) }); x += w + 8.0; } }
         for (key, w, label, act) in [(10, 164.0, if reading { ["Đè dịch", "Song ngữ", "Gốc"][p.view as usize] } else if on { "Tắt dịch" } else { "Bật dịch" }, Wake::Toggle), (11, 122.0, if reading { if self.s.modes.paused.load(Relaxed) { "Quét tiếp" } else { "Tạm dừng" } } else if mic { "Micro" } else { "Máy tính" }, Wake::Source),
             (12, 122.0, if self.panel { "Đóng bảng" } else { "Tùy chọn" }, Wake::Panel), (4, 98.0, "Nhấn từ", Wake::Redraw), (14, 98.0, "Ẩn nút", Wake::Redraw), (13, 46.0, "×", Wake::Quit)] {
             if key == 4 && reading { continue; }      // there it is on the glass itself
             v.push(Node { label: label.into(), px: if key == 13 { 22.0 } else { 15.5 }, font: if key == 13 { Font::Segoe } else { font }, act: Some(if key == 4 { Act::Strip } else if key == 14 { Act::Tuck } else if reading && key == 10 { Act::View } else if reading && key == 11 { Act::Pause } else if key == 13 && self.panel { Act::Wake(Wake::Panel) } else { Act::Wake(act) }),
-                ..glass(key, [x, CY - 72.0, w, 42.0], if key == 10 || (key == 4 && p.sub_strip) { Pane::Chosen } else if key == 4 { Pane::Off } else { Pane::Tile }, 12.0) });
+                ..glass(key, [x, CY - 72.0, w, 42.0], if key == 10 || (key == 4 && p.sub_strip) { Pane::Chosen } else if key == 4 { Pane::Off } else { Pane::Tile }, 21.0) });
             x += w + 8.0;
         }
         if p.marks(reading).2 && !self.panel { self.strip(&p, all, &base, &mut v); }
