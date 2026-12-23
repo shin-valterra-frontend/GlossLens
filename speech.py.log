@@ -1,0 +1,2 @@
+models: {'asr': None, 'device': 'mac', 'mt': 'gemma3:1b'}
+speakers: this computer is too slow, switched off

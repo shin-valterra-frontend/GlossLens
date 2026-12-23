@@ -1,0 +1,55 @@
+Albert              en_US    # Hello! My name is Albert.
+Bad News            en_US    # Hello! My name is Bad News.
+Bahh                en_US    # Hello! My name is Bahh.
+Bells               en_US    # Hello! My name is Bells.
+Boing               en_US    # Hello! My name is Boing.
+Bubbles             en_US    # Hello! My name is Bubbles.
+Cellos              en_US    # Hello! My name is Cellos.
+Wobble              en_US    # Hello! My name is Wobble.
+Eddy (English (US)) en_US    # Hello! My name is Eddy.
+Eddy (Japanese (Japan)) ja_JP    # こんにちは! 私の名前はEddyです。
+Eddy (Korean (South Korea)) ko_KR    # 안녕하세요. 제 이름은 Eddy입니다.
+Eddy (Chinese (China mainland)) zh_CN    # 你好！我叫Eddy。
+Flo (English (US))  en_US    # Hello! My name is Flo.
+Flo (Japanese (Japan)) ja_JP    # こんにちは! 私の名前はFloです。
+Flo (Korean (South Korea)) ko_KR    # 안녕하세요. 제 이름은 Flo입니다.
+Flo (Chinese (China mainland)) zh_CN    # 你好！我叫Flo。
+Fred                en_US    # Hello! My name is Fred.
+Good News           en_US    # Hello! My name is Good News.
+Grandma (English (US)) en_US    # Hello! My name is Grandma.
+Grandma (Japanese (Japan)) ja_JP    # こんにちは! 私の名前はGrandmaです。
+Grandma (Korean (South Korea)) ko_KR    # 안녕하세요. 제 이름은 Grandma입니다.
+Grandma (Chinese (China mainland)) zh_CN    # 你好！我叫Grandma。
+Grandpa (English (US)) en_US    # Hello! My name is Grandpa.
+Grandpa (Japanese (Japan)) ja_JP    # こんにちは! 私の名前はGrandpaです。
+Grandpa (Korean (South Korea)) ko_KR    # 안녕하세요. 제 이름은 Grandpa입니다.
+Grandpa (Chinese (China mainland)) zh_CN    # 你好！我叫Grandpa。
+Jester              en_US    # Hello! My name is Jester.
+Junior              en_US    # Hello! My name is Junior.
+Kathy               en_US    # Hello! My name is Kathy.
+Kyoko               ja_JP    # こんにちは! 私の名前はKyokoです。
+Organ               en_US    # Hello! My name is Organ.
+Superstar           en_US    # Hello! My name is Superstar.
+Ralph               en_US    # Hello! My name is Ralph.
+Reed (English (US)) en_US    # Hello! My name is Reed.
+Reed (Japanese (Japan)) ja_JP    # こんにちは! 私の名前はReedです。
+Reed (Korean (South Korea)) ko_KR    # 안녕하세요. 제 이름은 Reed입니다.
+Reed (Chinese (China mainland)) zh_CN    # 你好！我叫Reed。
+Rocko (English (US)) en_US    # Hello! My name is Rocko.
+Rocko (Japanese (Japan)) ja_JP    # こんにちは! 私の名前はRockoです。
+Rocko (Korean (South Korea)) ko_KR    # 안녕하세요. 제 이름은 Rocko입니다.
+Rocko (Chinese (China mainland)) zh_CN    # 你好！我叫Rocko。
+Samantha            en_US    # Hello! My name is Samantha.
+Sandy (English (US)) en_US    # Hello! My name is Sandy.
+Sandy (Japanese (Japan)) ja_JP    # こんにちは! 私の名前はSandyです。
+Sandy (Korean (South Korea)) ko_KR    # 안녕하세요. 제 이름은 Sandy입니다.
+Sandy (Chinese (China mainland)) zh_CN    # 你好！我叫Sandy。
+Shelley (English (US)) en_US    # Hello! My name is Shelley.
+Shelley (Japanese (Japan)) ja_JP    # こんにちは! 私の名前はShelleyです。
+Shelley (Korean (South Korea)) ko_KR    # 안녕하세요. 제 이름은 Shelley입니다.
+Shelley (Chinese (China mainland)) zh_CN    # 你好！我叫Shelley。
+Tingting            zh_CN    # 你好！我叫婷婷。
+Trinoids            en_US    # Hello! My name is Trinoids.
+Whisper             en_US    # Hello! My name is Whisper.
+Yuna                ko_KR    # 안녕하세요. 제 이름은 유나입니다.
+Zarvox              en_US    # Hello! My name is Zarvox.

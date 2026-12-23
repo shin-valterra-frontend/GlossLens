@@ -1,0 +1,11 @@
+models: {'asr': None, 'device': 'mac', 'mt': 'gemma3:1b'}
+speakers: this computer is too slow, switched off
+ready after 37.5 s
+ 20.95 partial   Good evening.
+ 91.67 final +71.54s en Good evening. The company said its new factory will open next spring and employ about 2,000 people from the area. He never called back. We waited all evening anyway, because nobody wanted to be the first to leave.明日の会議は午後3時からです.資料を忘れないでください。
+ 99.42 vi +79.29s vi 오늘 회의는 오후 3시입니다. 자료를 잊지 않도록 하세요.
+ggml_metal_free: deallocating
+speech worker ended with 0
+voice ready after 3.9 s
+voice: first sound 0.34 s, 2.7 s of speech made in 1.6 s, level 0.108
+voice worker ended with 0
