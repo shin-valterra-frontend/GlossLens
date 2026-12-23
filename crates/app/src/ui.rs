@@ -285,7 +285,8 @@ impl Ui {
             let age = if done && self.access.motion { (now - *born.entry(q.src.clone()).or_insert(now)).as_secs_f32() / 0.16 } else { 1.0 }; let shown = age.clamp(0.0, 1.0);
             let ink = emph::ink_on(ground); let weight = match q.kind { Title => 800, Lead => 600, Cell if q.head => 600, _ => 400 }; let h = q.h / d; let px = (h * 0.94).clamp(11.0, 44.0); let single = q.lines <= 1;
             let style = if q.kind == Cell && p.emphasis == emph::SKIM { 0 } else { p.emphasis }; let quiet = !done || (style == emph::FOLLOW && follow.as_ref() != Some(&q.src));
-            let paint = emph::paint(style, ink, ground, weight, quiet); let line = if q.kind == Title { 1.22 } else if single { 1.42 } else { ((r[3] - h) / (q.lines - 1) as f32 / px).clamp(1.30, 1.60) };
+            // A block outside the languages list keeps its own text and colours, drawn plainly on the page's colour, not under the veil.
+            let paint = if q.skip { emph::paint(emph::NONE, emph::ink_on(q.cover.back), q.cover.back, weight, true) } else { emph::paint(style, ink, ground, weight, quiet) }; let line = if q.kind == Title { 1.22 } else if single { 1.42 } else { ((r[3] - h) / (q.lines - 1) as f32 / px).clamp(1.30, 1.60) };
             // A single line may run on to the right, up to the next text or the edge of the glass: Vietnamese is often longer.
             let next = all.iter().filter(|z| z.src != q.src || z.r != q.r).map(|z| place(&z.r)).filter(|z| z[0] >= r[0] + r[2] - 2.0 && z[1] < r[1] + r[3] && z[1] + z[3] > r[1]).map(|z| z[0] - 10.0).fold(glass[0] + glass[2] - 16.0, f32::min);
             let wide = if single { r[2].max((r[2] * 1.7).min(next - r[0])) } else { r[2] * 1.01 }; let room = (q.room / d).max(r[3]);
@@ -361,7 +362,7 @@ impl Ui {
         let Some((o, d)) = self.g.as_ref().and_then(|g| Some((g.win.outer_position().ok()?, g.win.scale_factor() as f32))) else { return }; let (w, h) = s.prefs.lock().unwrap().lens; let glass: lens::Rect = [CX, CY + HEAD, w, h - HEAD];
         let all = s.patches.lock().unwrap(); let mut waits = all.is_empty();
         for q in all.iter().filter(|q| q.kind != lens::Kind::Cell && lens::inside(&[(q.r[0] - o.x as f32) / d, (q.r[1] - o.y as f32) / d, q.r[2] / d, q.r[3] / d], &glass) > 0.5) {
-            if done.contains(&q.src) { continue; } if q.vi.is_empty() { waits = true; break; }
+            if done.contains(&q.src) || q.skip { continue; } if q.vi.is_empty() { waits = true; break; }
             done.push(q.src.clone()); *s.asked_at.lock().unwrap() = Some(Instant::now()); s.sampling.store(true, Relaxed); let _ = self.say.send(Say::asked(q.vi.clone()));
         }
         drop(all); if !waits && !done.is_empty() && !s.sampling.load(Relaxed) { self.aloud = None; s.log("aloud=false, page finished"); if let Some(g) = &self.g { g.win.request_redraw(); } }

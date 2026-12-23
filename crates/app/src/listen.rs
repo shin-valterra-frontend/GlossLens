@@ -97,6 +97,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Vec<f32>>, say: &Sender<Say>) -> std::
                     if lang != "vi" || (s2.voice_on() && !v["same"].as_bool().unwrap_or(false)) { let who = v["spk"].as_u64().map(|n| (n as u32, v["gender"].as_str().map(|g| g == "male"), v["sure"].as_bool().unwrap_or(false)));
                         let _ = say.send(Say { id, text, end, lang, who, asked: false }); }
                 }
+                "skip" => { s2.log(format!("skip {id} [{}]: ngôn ngữ ngoài danh sách, không dịch, không đọc", v["lang"].as_str().unwrap_or("?"))); }
                 "error" => { s2.log(format!("worker error: {text}")); s2.status(&text) }
                 _ => {}
             }

@@ -3,6 +3,7 @@
 stdin   {"blocks": [{"k": "...", "text": "...", "kind": "title|lead|body|item|cell|caption"}]}     a newer request replaces what is still waiting
 stdout  {"t": "ready"}
         {"t": "vi", "k": "...", "text": "...", "ideas": [[from, to]]}       "text" is null when the block is Vietnamese already; ideas are places in it, in letters
+        {"t": "skip", "k": "...", "lang": "es"}     source language is not in mt.ALLOWED: the block stays as on the page
         {"t": "error", "text": "..."}
 """
 import json, os, queue, re, sys, threading
@@ -31,13 +32,25 @@ def parts(t, most=700):
         if out[-1] and len(out[-1]) + len(s) > most: out.append("")
         out[-1] = (out[-1] + " " + s).strip()
     return out
+TAG = " Dòng đầu tiên chỉ ghi mã ngôn ngữ của văn bản gốc trong ngoặc vuông, ví dụ [en], [ja], [es]. Từ dòng sau là bản dịch."
+class Skip(Exception):
+    """The block is in a language outside mt.ALLOWED: it stays as it is on the page."""
+    def __init__(self, code): super().__init__(code); self.code = code
+def code_of(a):
+    """Takes the [xx] tag off the front of an answer. Returns (code or None, rest)."""
+    m = re.match(r"\s*\[([a-z]{2,3})\]\s*", a)
+    return (m[1], a[m.end():]) if m else (None, a)
 def translate(model, text, kind):
     if vietnamese(text): return None
     out = []; mark = MARK if kind in ("body", "lead") and "index" not in model and len(text) > 60 else ""
-    for p in parts(text):
-        s = SYS + KIND.get(kind, "") + mark; terms = mt.terms_in(p); a = mt.ask(model, s, p, terms=terms, room=500)
+    tag = TAG if "index" not in model else ""      # the index model keeps its fixed instruction and gives no tag
+    for n, p in enumerate(parts(text)):
+        s = SYS + KIND.get(kind, "") + mark + tag; terms = mt.terms_in(p); a = mt.ask(model, s, p, terms=terms, room=500)
+        code, a = code_of(a) if tag else (None, a)
+        if n == 0 and code and code not in mt.ALLOWED: raise Skip(code)
         if miss := lost(p, a):
             b = mt.ask(model, s + " Bắt buộc giữ đủ các số: " + ", ".join(miss) + ".", p, terms=terms, room=500)
+            b = code_of(b)[1] if tag else b
             if len(lost(p, b)) < len(miss): a = b
         out.append(a)
     r = " ".join(out); return r.rstrip(".") if kind == "title" and not text.rstrip().endswith(".") else r
@@ -64,6 +77,7 @@ def main():
         b = todo.pop(0)
         try:
             r = translate(model, b["text"], b["kind"]); clean, at = mt.ideas(r) if r else (None, []); emit(t="vi", k=b["k"], text=clean, ideas=at)
+        except Skip as e: emit(t="skip", k=b["k"], lang=e.code)
         except Exception as e: emit(t="error", text=f"Không dịch được: {e}")
 if __name__ == "__main__":
     if "--test" in sys.argv:

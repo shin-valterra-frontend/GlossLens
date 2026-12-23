@@ -13,12 +13,14 @@ pub const REACH: (f32, f32) = (260.0, 170.0);
 pub struct Page { pub px: Vec<u8>, pub area: [i32; 4], pub glass: [i32; 4] }
 /// One translated block. Places are in physical pixels of the desktop, so they stay right while the glass is moved.
 #[derive(Clone, PartialEq)]
-pub struct Patch { pub r: Rect, /** height it may grow to */ pub room: f32, pub src: String, pub vi: String, pub kind: Kind, pub h: f32, /** lines of the original */ pub lines: usize, /** where the main ideas are, in bytes */ pub ideas: Vec<(usize, usize)>, /** first row of a table */ pub head: bool, /** a bullet that the reader did not see: how far left of the text it is */ pub dot: Option<f32>, pub cover: Arc<Cover> }
+pub struct Patch { pub r: Rect, /** height it may grow to */ pub room: f32, pub src: String, pub vi: String, pub kind: Kind, pub h: f32, /** lines of the original */ pub lines: usize, /** where the main ideas are, in bytes */ pub ideas: Vec<(usize, usize)>, /** first row of a table */ pub head: bool, /** a bullet that the reader did not see: how far left of the text it is */ pub dot: Option<f32>, pub cover: Arc<Cover>, /** in a language outside the list: drawn as nothing, the page shows through */ pub skip: bool }
 /// The page's own colours over the letters of the original, so that they are gone and the page looks untouched.
 #[derive(PartialEq)]
 pub struct Cover { pub r: Rect, pub back: [f32; 3], pub w: u32, pub h: u32, pub px: Vec<u8>, pub key: u64 }
 /// Translations by original text; nothing for text that needs none.
 type Known = Arc<Mutex<HashMap<String, Option<(String, Vec<(usize, usize)>)>>>>;
+/// Stored as the translation of a block in a language outside the list (workers/mt.py ALLOWED): it is left as on the page.
+const SKIP: &str = "\u{1}skip";
 
 fn name(k: Kind) -> &'static str { match k { Kind::Title => "title", Kind::Lead => "lead", Kind::Body => "body", Kind::Item => "item", Kind::Cell => "cell", Kind::Caption => "caption" } }
 
@@ -61,7 +63,7 @@ fn find(p: &Page, snap: bool, skip_menus: bool) -> Result<Vec<Patch>, String> {
     let b = lens::blocks(&lens::read(&p.px, p.area[2] as u32, p.area[3] as u32)?, skip_menus);
     let g: Rect = [(p.glass[0] - p.area[0]) as f32, (p.glass[1] - p.area[1]) as f32, p.glass[2] as f32, p.glass[3] as f32];
     Ok(b.iter().enumerate().filter(|(_, x)| !garbled(&x.text) && inside(&x.r, &g) >= if snap { 0.34 } else { 0.97 }).map(|(i, x)| { let under = cover(p, &x.r, x.h); Patch { r: [x.r[0] + p.area[0] as f32, x.r[1] + p.area[1] as f32, x.r[2], x.r[3]],
-        room: lens::room(&b, i, if x.kind == Kind::Cell { 0.4 } else { 3.0 }), src: x.text.clone(), vi: String::new(), kind: x.kind, h: x.h, lines: x.lines, ideas: vec![], dot: if x.kind == Kind::Body { dot(p, &x.r, x.h, under.back) } else { None }, cover: Arc::new(under),
+        room: lens::room(&b, i, if x.kind == Kind::Cell { 0.4 } else { 3.0 }), src: x.text.clone(), vi: String::new(), kind: x.kind, h: x.h, lines: x.lines, ideas: vec![], dot: if x.kind == Kind::Body { dot(p, &x.r, x.h, under.back) } else { None }, cover: Arc::new(under), skip: false,
         head: x.kind == Kind::Cell && !x.text.chars().any(|c| c.is_ascii_digit()) && !b.iter().any(|o| o.kind == Kind::Cell && bottom(&o.r) <= x.r[1] + 2.0 && x.r[1] - bottom(&o.r) < 5.0 * x.h && o.r[0] < right(&x.r) && right(&o.r) > x.r[0]) } }).collect())
 }
 
@@ -86,6 +88,9 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Page>, known: &Known) -> std::io::Resu
                 s2.log(format!("read +{}ms{}", a2.lock().unwrap().elapsed().as_millis(), s2.quote(text.as_ref().map_or("(same)", |t| &t.0))));
                 { let mut k = k2.lock().unwrap(); if k.len() > 3000 { k.clear(); } k.insert(key, text); }
                 fill(&s2, &k2); }
+            "skip" => { let key = v["k"].as_str().unwrap_or("").to_string(); s2.log(format!("skip [{}]: ngôn ngữ ngoài danh sách, giữ nguyên trên trang", v["lang"].as_str().unwrap_or("?")));
+                { let mut k = k2.lock().unwrap(); if k.len() > 3000 { k.clear(); } k.insert(key, Some((SKIP.to_string(), vec![]))); }
+                fill(&s2, &k2); }
             "error" => { let t = v["text"].as_str().unwrap_or(""); s2.log(format!("reading error: {t}")); s2.status(t) }
             _ => {}
         }
@@ -107,7 +112,10 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Page>, known: &Known) -> std::io::Resu
 
 /// Puts what is known into the patches and redraws.
 fn fill(s: &Shared, known: &Known) {
-    { let k = known.lock().unwrap(); for p in s.patches.lock().unwrap().iter_mut() { if let Some(Some(t)) = k.get(&p.src) { p.vi = t.0.clone(); p.ideas = t.1.clone(); } } }
+    { let k = known.lock().unwrap(); for p in s.patches.lock().unwrap().iter_mut() { match k.get(&p.src) {
+        Some(Some(t)) if t.0 == SKIP => { p.skip = true; p.vi.clear(); }
+        Some(Some(t)) => { p.skip = false; p.vi = t.0.clone(); p.ideas = t.1.clone(); }
+        _ => {} } } }
     let _ = s.proxy.send_event(Wake::Redraw);
 }
 

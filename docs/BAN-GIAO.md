@@ -16,6 +16,7 @@ App máy tính dịch tiếng nước ngoài sang tiếng Việt ngay lúc nghe:
 | Nhận dạng tiếng nói | faster-whisper large-v3-turbo | whisper.cpp, cùng model. Ra đúng chữ Anh, Nhật khi thử riêng; chưa đo tốc độ trên M1 thật |
 | Dịch | Gemma 4 12B, máy yếu dùng Index-Translate 2B | Gemma 4 E4B, chưa chạy thật trên Mac (máy ảo chỉ có 7 GB) |
 | Giọng đọc | VieNeu, 12 giọng, mỗi người khóa một giọng đúng nam nữ | chạy được, tiếng đầu tiên sau khoảng 0,3 giây trên máy ảo |
+| Bỏ ngôn ngữ ngoài danh sách (Việt, Anh, Trung, Đức, Nhật, Pháp, Hàn) | code xong, kiểm tra Python và cargo test; chưa chạy app trên trang thật | chưa có |
 | Hạ tiếng gốc khi đọc | xong, tự động hoặc xoay núm | **chưa có**, bảng tùy chọn ghi rõ điều này |
 | Đang đọc (dịch chữ dưới kính) | xong giao diện đã duyệt, chạy với trang tiếng Anh; bản mới mới thử trên trang vẽ sẵn, chưa cuộn trang thật | chưa có |
 | Lệnh cài | `install.cmd` | `install.sh`, chạy trọn 6 bước trên máy ảo với model dịch nhỏ |

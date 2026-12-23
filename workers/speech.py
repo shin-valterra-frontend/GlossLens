@@ -7,6 +7,7 @@
                                             ideas are phrases in it that matter.
                                             spk numbers the person who said it, gender is "male", "female" or null, sure when it is certain
 A final is one clause: a sentence is cut at its commas while it is still being spoken, and where another person takes over.
+  skip    {id, lang}                        the language is not in mt.ALLOWED: nothing is translated or read out
   error   {text}
 Runs as its own process so that a crash here never takes the app down; the app restarts it.
 """
@@ -15,7 +16,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mt
-from mt import MAC, NAMES, PACKED, ROOT
+from mt import ALLOWED, MAC, NAMES, PACKED, ROOT
 if MAC: pass
 elif os.path.isdir(CUDA := os.path.join(ROOT, "cuda")):       # packaged copy
     import ctypes, glob
@@ -99,6 +100,7 @@ def translator():
     warm.set()
     while (j := jobs.get()) is not None:
         i, text, lang, start, end, going_on = j; t0 = time.time(); live = settings(); to = "vi"; ideas = []
+        if lang not in ALLOWED: emit("skip", id=i, lang=lang); continue      # outside the list: no translation, no voice, no subtitle
         if lang != "vi": foreign = lang if lang in NAMES else foreign
         elif live.get("mic"): to = live.get("reply", "auto"); to = foreign if to == "auto" else to
         else: emit("vi", id=i, text=text, cues=cues(text), end=end, ms=0, same=True); continue

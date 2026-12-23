@@ -5,6 +5,7 @@ MAC = sys.platform == "darwin"
 OLLAMA = os.path.join(ROOT, "ollama", "ollama" if MAC else "ollama.exe"); PACKED = os.path.isfile(OLLAMA)
 HOST = "127.0.0.1:11539" if PACKED else "127.0.0.1:11434"      # its own port, so it never meets an Ollama already on the computer
 NAMES = dict(vi="tiếng Việt", en="tiếng Anh", ja="tiếng Nhật", zh="tiếng Trung", ko="tiếng Hàn", fr="tiếng Pháp", de="tiếng Đức", es="tiếng Tây Ban Nha")
+ALLOWED = ("vi", "en", "zh", "de", "ja", "fr", "ko")      # the only source languages that are translated and read out; any other is skipped
 HAN = dict(vi="越南语", en="英语", ja="日语", zh="中文", ko="韩语", fr="法语", de="德语", es="西班牙语")
 SMALL, BIG = "glosslens-index", "gemma4:e4b" if MAC else "gemma4:12b"
 

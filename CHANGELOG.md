@@ -2,6 +2,8 @@
 
 ## Chưa phát hành
 
+- Chỉ dịch và đọc tiếng nguồn trong danh sách: Việt, Anh, Trung, Đức, Nhật, Pháp, Hàn. Ngôn ngữ khác được bỏ qua: không dịch, không đọc, không phủ nền; khối đang đọc giữ chữ gốc. Nghe dùng mã ngôn ngữ của whisper; Đang đọc nhờ model dịch đoán mã ngôn ngữ, không có với model Index.
+- Nội dung dịch và giọng đọc vẫn là tiếng Việt: danh sách trên chỉ áp dụng cho tiếng nguồn.
 - Nút bật tắt (Nghe/Đọc, Nhấn từ, Bỏ menu): bật thì xanh sáng, tắt thì tím đỏ.
 - Nút Trọn đoạn bị bỏ: đoạn văn đang đọc luôn được lấy trọn, kể cả phần chạy quá mép kính.
 
