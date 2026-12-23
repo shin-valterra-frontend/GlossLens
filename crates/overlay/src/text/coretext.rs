@@ -1,6 +1,6 @@
 //! macOS: San Francisco and the shipped fonts through Core Text, greyscale antialiasing.
 use super::Font;
-use objc2_app_kit::{NSFont, NSFontWeightSemibold};
+use objc2_app_kit::{NSFont, NSFontWeightBold, NSFontWeightRegular, NSFontWeightSemibold};
 use objc2_core_foundation::*;
 use objc2_core_graphics::*;
 use objc2_core_text::*;
@@ -15,11 +15,11 @@ fn from_file(name: &str, px: f32, weight: i32) -> Option<CFRetained<CTFont>> { u
 }}
 /// Remembers where the shipped fonts are. Returns how many can be opened.
 pub fn load_fonts(dir: &std::path::Path) -> i32 {
-    let _ = DIR.set(dir.to_path_buf()); Font::ALL.iter().filter_map(|f| f.file()).filter(|f| from_file(f, 16.0, 600).is_some()).count() as i32
+    let _ = DIR.set(dir.to_path_buf()); Font::ALL.iter().flat_map(|f| f.files()).filter(|(w, f)| from_file(f, 16.0, *w).is_some()).count() as i32
 }
 fn make(f: Font, px: f32, weight: i32) -> CFRetained<CTFont> {
-    f.file().and_then(|n| from_file(n, px, weight)).unwrap_or_else(|| unsafe {
-        let n = NSFont::systemFontOfSize_weight(px.round() as f64, NSFontWeightSemibold);
+    f.file(weight).and_then(|n| from_file(n, px, weight)).unwrap_or_else(|| unsafe {
+        let n = NSFont::systemFontOfSize_weight(px.round() as f64, if weight < 500 { NSFontWeightRegular } else if weight < 700 { NSFontWeightSemibold } else { NSFontWeightBold });
         CFRetained::retain(std::ptr::NonNull::from(&*n).cast::<CTFont>())     // the two types are interchangeable
     })
 }

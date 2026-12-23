@@ -70,6 +70,15 @@ fn put(q: vec4f, c: vec3f, a: f32) -> vec4f { return vec4f(c * a, a) + q * (1.0 
 // Knobs, sheets of glass and the light behind them. p is in logical pixels from the middle. These lie on what is already drawn.
 fn art(b: Btn, p: vec2f, h: vec2f, sc: f32) -> vec4f {
   let r = min(b.a.w, min(h.x, h.y)); let d = sd(p, h, r); var q = vec4f(0.0);
+  if (b.misc.y > 4.5) {
+    // The last bar is shorter, as the last line of a paragraph is.
+    var m = 1e3; for (var i = 0; i < 3; i++) { let w = select(9.0, 5.5, i == 2); m = min(m, sd(p - vec2f(w - 9.0, f32(i) * 5.5 - 5.5), vec2f(w, 1.0), 1.0)); }
+    q = put(q, b.top.rgb, b.top.a * (0.55 * exp(-pow(max(m, 0.0) / 2.2, 2.0)) + 0.45 * exp(-max(m, 0.0) / 3.6)) * smoothstep(15.0, 8.0, max(m, 0.0))); return put(q, b.label.rgb, b.label.a * soft(m, sc));
+  }
+  if (b.misc.y > 3.5) {
+    let body = soft(d, sc); q = vec4f(0.0, 0.0, 0.0, b.shadow.a * box_shadow(p - vec2f(0.0, b.a.x), h, r, max(b.a.y * 0.5, 0.01)) * (1.0 - body)); q = put(q, b.top.rgb, b.top.a * body);
+    return put(q, b.border.rgb, b.border.a * clamp(0.5 - (abs(d + 0.6) - 0.6) * sc, 0.0, 1.0));
+  }
   if (b.misc.y > 2.5) { let k = clamp(1.0 - length(p / h), 0.0, 1.0); let a = b.top.a * k * k * (3.0 - 2.0 * k); return vec4f(b.top.rgb * a, a); }
   if (b.misc.y > 1.5) {
     let body = soft(d, sc); let y = clamp(p.y / h.y * 0.5 + 0.5, 0.0, 1.0); let x = clamp(p.x / h.x * 0.5 + 0.5, 0.0, 1.0);
@@ -99,11 +108,21 @@ fn art(b: Btn, p: vec2f, h: vec2f, sc: f32) -> vec4f {
   return put(q, vec3f(1.0), 0.18 * soft(abs(l - I - 0.5) - 0.6, sc) * clamp(p.y / I, 0.0, 1.0));
 }
 
+// A finished picture, such as a paragraph with colours of its own.
+struct Pic { rect: vec4f, size: vec2f, alpha: f32, pad: f32 }
+@group(0) @binding(3) var<uniform> P: Pic;
+struct VP { @builtin(position) p: vec4f, @location(0) uv: vec2f }
+@vertex fn vs_pic(@builtin(vertex_index) i: u32) -> VP {
+  let q = vec2f(f32(i & 1u), f32((i >> 1u) & 1u)); let p = P.rect.xy + q * P.rect.zw;
+  return VP(vec4f(p.x / P.size.x * 2.0 - 1.0, 1.0 - p.y / P.size.y * 2.0, 0.0, 1.0), q);
+}
+@fragment fn fs_pic(v: VP) -> @location(0) vec4f { return textureSampleLevel(src, smp, v.uv, 0.0) * P.alpha; }
+
 @fragment fn fs_btn(v: V) -> @location(0) vec4f {
   let b = B[v.i]; let sc = b.a.z; let h = b.rect.zw * 0.5 / b.c.z;
   let p = (v.p.xy - b.rect.xy - b.rect.zw * 0.5 - vec2f(0.0, b.c.w * b.c.z)) / sc;
   if (b.misc.y > 0.5) { 
-    let ink = textureSampleLevel(labels, smp, p / (h * 2.0) + 0.5, i32(b.c.y), 0.0).r; return put(art(b, p, h, sc) * b.misc.x, b.label.rgb, ink * b.label.a); }
+    let ink = textureSampleLevel(labels, smp, p / (h * 2.0) + 0.5, i32(b.c.y), 0.0).r * step(abs(p.x), h.x) * step(abs(p.y), h.y); return put(art(b, p, h, sc) * b.misc.x, b.label.rgb, ink * b.label.a); }
   let r = min(b.a.w, min(h.x, h.y)); let bw = b.b.x; let ph = h - bw; let pr = r - bw;
   let cov = clamp(0.5 - sd(p, h, r) * sc, 0.0, 1.0);
   let inn = clamp(0.5 - sd(p, ph, pr) * sc, 0.0, 1.0);

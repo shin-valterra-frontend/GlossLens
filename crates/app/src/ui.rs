@@ -1,9 +1,10 @@
 //! The floating window. The subtitle card can be dragged and resized; a row of buttons sits above it and a
 //! gallery opens from there. The window is larger than what it shows: empty parts are transparent and let clicks through.
-use crate::{read::{Page, Patch, REACH}, speak::Say, state::*, sys::{self, Point}};
+use crate::{emph, read::{Cover, Page, Patch, REACH}, speak::Say, state::*, sys::{self, Point}};
 use glass_tokens::{Back, Rgba, Tokens};
 use lens::scan::{fingerprint, News, Watcher};
-use overlay::{button::*, live::*, render::*, text::Font};
+use overlay::{button::*, live::*, render::*, rich::{self, Paint as Look, Rich}, text::Font};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{atomic::Ordering::*, mpsc::Sender, Arc};
 use std::time::{Duration, Instant};
@@ -18,7 +19,6 @@ use winit::window::{Window, WindowId, WindowLevel};
 // Logical pixels. The card's top-left corner is the fixed point of the whole layout.
 const CX: f32 = 40.0; const CY: f32 = 552.0;
 const W: f32 = 1466.0; const H: f32 = 1330.0; const PW: f32 = 860.0; const PH: f32 = 440.0;
-const CYAN: Rgba = [56.0, 225.0, 255.0, 0.9];
 /// Behind the glass of the panel and of the button bar. Always dark, whatever the subtitle card is.
 const DOCK: Rgba = [13.0, 15.0, 20.0, 1.0];
 /// Arcs of the three knobs, from start to end: the Vietnamese voice, the original sound, the card's background.
@@ -26,10 +26,12 @@ const ARC: [[Rgba; 2]; 3] = [[[10.0, 132.0, 255.0, 1.0], [111.0, 211.0, 255.0, 1
 const REPLY: [(&str, &str); 5] = [("auto", "Tự động"), ("en", "Anh"), ("ja", "Nhật"), ("zh", "Trung"), ("ko", "Hàn")];
 /// Height of the strip on top of the reading glass; the page is seen and clicked through everything under it.
 const HEAD: f32 = 40.0;
+/// Corner of the reading glass, the same as that of a large subtitle card; the strip of main points at its foot; the buttons for what stands out.
+const ROUND: f32 = 26.0; const FOOT: f32 = 46.0; const STRIP: (f32, f32) = (736.0, 104.0);
 const LOUD: u8 = 0; const KEEP: u8 = 1; const TONE: u8 = 2;
 
 #[derive(Clone, PartialEq)]
-enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Snap, Menus, /** a voice for every speaker */ Match, /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), Drag }
+enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Snap, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), Drag }
 /// Holding the card itself, not one of its edges.
 const MOVE: u8 = 16;
 /// Value, 0 to 100, for a pointer at this distance from a knob's middle. In the gap at the bottom it stays at the end it is at, so it cannot jump to the other.
@@ -50,12 +52,19 @@ fn mouse() -> (Point, bool) {
 }
 fn tone_name(v: i8, light: bool) -> &'static str { match v { -100 => "Tối đặc", 100 => "Sáng đặc", 0 => "Kính trong", -99..=-56 => "Tối", 56..=99 => "Sáng", _ if light => "Sáng trong", _ => "Tối trong" } }
 #[derive(Clone)]
-enum Skin { /** body colour, text opacity */ Flat(Rgba, f32), Glass(Pane), /** a patch on a page: its colour and whether that is light, text opacity */ Patch(Rgba, bool, f32) }
+enum Skin { /** body colour, text opacity */ Flat(Rgba, f32), Glass(Pane), /** exactly this */ Raw(Style) }
+/// A picture instead of a body: a paragraph, or the page's colour over letters. With its opacity.
+#[derive(Clone)]
+enum Pic { Text(Rich, f32), Cover(Arc<Cover>, f32) }
+fn flat(top: Rgba, border: Rgba, label: Rgba) -> Skin { Skin::Raw(Style { fill: [0.0; 4], border, top, bottom: [0.0; 4], shadow: [0.0; 4], label, shadow_y: 0.0, shadow_blur: 0.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }) }
+fn with(c: rich::Rgb, a: f32) -> Rgba { [c[0], c[1], c[2], a] }
+/// How much of the page the reading glass covers: nothing at 0, everything at both ends.
+fn cover_at(tone: i8) -> f32 { 1.0 - (1.0 - tone.unsigned_abs() as f32 / 100.0).powf(2.2) }
 /// Sheets of glass, from the back to the front.
 #[derive(Clone, Copy, PartialEq)]
 enum Pane { Plate, /** sunk in, holds a knob */ Well, Tile, Chosen, /** in the colour of a look; true is the chosen one */ Look(usize, bool), Glow(Rgba) }
 #[derive(Clone)]
-struct Node { key: u16, rect: [f32; 4], skin: Skin, label: String, px: f32, radius: f32, opacity: f32, wrap: bool, font: Font, act: Option<Act>, mark: bool, left: bool, art: Art }
+struct Node { key: u16, rect: [f32; 4], skin: Skin, label: String, px: f32, radius: f32, opacity: f32, wrap: bool, font: Font, act: Option<Act>, left: bool, art: Art, pic: Option<Pic>, /** only this part shows */ clip: Option<[f32; 4]> }
 
 struct Gfx { win: Arc<Window>, surf: wgpu::Surface<'static>, conf: wgpu::SurfaceConfiguration, r: Renderer, soft: Soft, back: wgpu::Texture }
 struct Anim { from: Style, to: Style, t0: Instant }
@@ -71,6 +80,10 @@ pub struct Ui {
     /// Test runs only: pictures still to take, as (value or reset, file), and when to take the next.
     steps: Vec<String>, step_at: Instant, page: Option<String>, shoot: Option<String>,
     page_out: Sender<Page>, watcher: Watcher, frame: u32, live: Option<Live>, live_at: Instant, access: Access, access_at: Instant,
+    /// Paragraphs that were fitted to their places, when each block first showed, the phrases at the foot of the glass, the block under the pointer, and the phrase just asked for.
+    fits: RefCell<HashMap<u64, Rich>>, born: RefCell<HashMap<String, Instant>>, chips: RefCell<Vec<Node>>, cur: Option<String>, lift: Option<(String, Instant)>,
+    /// Test runs only: the window stays off the screen (KD_AWAY) and reads the drawn desktop instead of the real one.
+    away: bool, sent: bool,
 }
 
 impl Ui {
@@ -80,7 +93,8 @@ impl Ui {
             // Either names split by commas, or @file with one JSON object per line (see tools/make_demo.py).
             steps: std::env::var("KD_STEPS").map(|s| match s.strip_prefix('@') { Some(f) => std::fs::read_to_string(f).unwrap().lines().rev().map(String::from).collect(), None => s.split(',').rev().map(String::from).collect() }).unwrap_or_default(),
             grip: None, dirty: None, robot: std::env::var_os("KD_EXIT").is_some() && std::env::var_os("KD_MOUSE").is_none(),
-            page_out, watcher: Watcher::default(), frame: 0, live: None, live_at: Instant::now() - Duration::from_secs(60), access: accessibility(), access_at: Instant::now() }
+            page_out, watcher: Watcher::default(), frame: 0, live: None, live_at: Instant::now() - Duration::from_secs(60), access: accessibility(), access_at: Instant::now(),
+            fits: Default::default(), born: Default::default(), chips: Default::default(), cur: None, lift: None, away: std::env::var_os("KD_AWAY").is_some(), sent: false }
     }
     fn tone(&self) -> i8 { if self.access.contrast { -100 } else { self.s.prefs.lock().unwrap().tone } }
     fn light(&self) -> bool { !self.access.contrast && self.s.prefs.lock().unwrap().light }
@@ -111,32 +125,46 @@ impl Ui {
     fn size(&self) -> (f32, f32) { let p = self.s.prefs.lock().unwrap(); if self.s.modes.reading() { p.lens } else { p.size } }
     fn controls(&self) -> bool { self.panel || self.grip.is_some() || (!self.s.on.load(Relaxed) && !self.reading()) || self.near || self.near_at.elapsed() < Duration::from_secs(3) }
 
-    /// Everything on screen, back to front. Drawing and hit testing both use this list.
-    fn nodes(&self) -> Vec<Node> {
+    /// What can be pointed at, back to front.
+    fn nodes(&self) -> Vec<Node> { self.scene(false) }
+    /// The same; with `all` also the text of the page and of the subtitle, which are only drawn.
+    fn scene(&self, all: bool) -> Vec<Node> {
         let p = self.s.prefs.lock().unwrap().clone(); let font = Font::from_key(&p.font); let reading = self.reading(); let (cw, ch) = if reading { p.lens } else { p.size };
         let (on, mic) = (self.s.on.load(Relaxed), self.s.mic.load(Relaxed)); let look = self.t.look.iter().position(|l| l.key == p.look).unwrap_or(0);
         let text = self.s.text.lock().unwrap().clone(); let show = self.controls();
-        let base = Node { key: 0, rect: [0.0; 4], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: String::new(), px: 16.0, radius: 999.0, opacity: 0.94, wrap: false, font, act: None, mark: false, left: false, art: Art::None };
+        let base = Node { key: 0, rect: [0.0; 4], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: String::new(), px: 16.0, radius: 999.0, opacity: 0.94, wrap: false, font, act: None, left: false, art: Art::None, pic: None, clip: None };
         let mut v = vec![];
         if reading {
-            v.push(Node { key: 1, rect: [CX, CY, cw, ch], skin: Skin::Flat([0.0; 4], 0.0), radius: 18.0, opacity: 0.0, mark: true, ..base.clone() });
-            if p.view < 2 { self.patches(&p, &base, &mut v); }
-            if show {
+            let light = self.light(); let veil = if light { self.t.veil.light } else { self.t.veil.dark }; let a = if p.view < 2 { cover_at(self.tone()) } else { 0.0 }; let ink = if light { emph::ON_LIGHT.text } else { [255.0; 3] };
+            let card = [CX, CY, cw, ch]; let pane = Node { radius: ROUND, opacity: 1.0, art: Art::Pane, ..base.clone() };
+            v.push(Node { rect: [CX, CY, 1.0, 1.0], skin: flat([0.0; 4], [0.0; 4], [0.0; 4]), ..pane.clone() });       // a picture cannot come first
+            let (covers, texts) = if all && p.view < 2 { self.page_text(&p, &base, with(veil, a)) } else { Default::default() }; v.extend(covers);
+            let mut body = Style { fill: [0.0; 4], border: [214.0, 226.0, 226.0, if light { 0.55 } else { 0.62 }], top: with(veil, a), bottom: [0.0; 4], shadow: [0.0, 0.0, 0.0, 0.32], label: [0.0; 4], shadow_y: 8.0, shadow_blur: 26.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 };
+            if light { body.border = [120.0, 130.0, 134.0, 0.6]; }
+            v.push(Node { key: 1, rect: card, skin: Skin::Raw(body), ..pane.clone() });
+            v.extend(texts); if all { self.points(&p, &pane, with(veil, a), &v); } if p.emphasis == emph::LIST && p.view < 2 { v.extend(self.chips.borrow().iter().cloned()); }
+            if !self.tucked {
                 let n = self.s.patches.lock().unwrap().iter().filter(|p| !p.vi.is_empty()).count();
                 let label = if !text.status.is_empty() { text.status.clone() } else if self.s.modes.paused.load(Relaxed) { "Đang đọc · tạm dừng".into() } else if n == 0 { "Đang đọc".into() } else { format!("Đang đọc · {n} đoạn") };
-                v.push(Node { key: 5, rect: [CX, CY, cw, HEAD], skin: Skin::Flat(DOCK, 1.0), radius: 14.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() });
-                let tiles = [(17, "Đọc to", 76.0, Act::Aloud, self.s.sampling.load(Relaxed)), (18, "Trọn đoạn", 92.0, Act::Snap, p.snap), (19, "Bỏ menu", 84.0, Act::Menus, p.skip_menus)]; let mut x = CX + cw - 8.0;
-                v.push(Node { key: 6, rect: [CX + 14.0, CY, cw - 300.0, HEAD], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 1.0), label, px: 14.0, opacity: 0.0, left: true, ..base.clone() });
-                for (key, t, w, act, on) in tiles { x -= w; v.push(Node { key, rect: [x, CY + 6.0, w, HEAD - 12.0], skin: Skin::Glass(if on { Pane::Chosen } else { Pane::Tile }), label: t.into(), px: 12.5, radius: 9.0, opacity: 1.0, art: Art::Sheet, act: Some(act), ..base.clone() }); x -= 6.0; }
+                // The upper end of the card itself, with the page blurred behind it.
+                let mut head = body; head.fill = with(veil, 0.62 + 0.38 * a); head.top = [0.0; 4]; head.shadow = [0.0; 4];
+                v.push(Node { key: 5, rect: card, skin: Skin::Raw(head), radius: ROUND, opacity: 0.94, clip: Some([CX, CY, cw, HEAD]), ..base.clone() });
+                v.push(Node { key: 7, rect: [CX, CY, cw, HEAD], skin: Skin::Flat([0.0; 4], 0.0), opacity: 0.0, act: Some(Act::Drag), ..base.clone() });
+                let tiles = [(17, "Đọc to", 76.0, Act::Aloud, self.s.sampling.load(Relaxed)), (18, "Trọn đoạn", 92.0, Act::Snap, p.snap), (19, "Bỏ menu", 84.0, Act::Menus, p.skip_menus), (4, "Nhấn từ", 78.0, Act::Strip, p.strip)]; let mut x = CX + cw - 14.0;
+                for (key, t, w, act, on) in tiles { x -= w; let hot = if self.hover == Some(key) { 0.16 } else { 0.0 };
+                    v.push(Node { key, rect: [x, CY + 7.0, w, HEAD - 14.0], skin: flat(with(ink, hot), with(ink, if on { 0.95 } else { 0.42 }), with(ink, if on { 1.0 } else { 0.72 })), label: t.into(), px: 12.5, radius: 9.0, act: Some(act), ..pane.clone() }); x -= 6.0; }
+                if x - CX > 110.0 { v.push(Node { key: 6, rect: [CX + 20.0, CY, x - CX - 24.0, HEAD], skin: flat([0.0; 4], [0.0; 4], with(ink, 1.0)), label, px: 14.0, left: true, ..pane.clone() }); }
             }
         } else if on || self.panel || self.tucked || !text.status.is_empty() {
             let idle = if !on { "Phụ đề sẽ hiện ở đây" } else { "Đang nghe" };
             let main = if !text.vi.is_empty() { text.vi.as_str() } else if text.status.is_empty() { idle } else { &text.status };
             let label = if text.skipped { format!("{main}  •") } else { main.to_string() }; // the dot marks a sentence that was not read aloud
-            v.push(Node { key: 1, rect: [CX, CY, cw, ch], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label, px: overlay::text::type_size(cw, ch), radius: 26.0f32.min(ch * 0.3), opacity: 0.92, wrap: true, act: Some(Act::Drag), ..base.clone() });
+            v.push(Node { key: 1, rect: [CX, CY, cw, ch], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: if text.vi.is_empty() { label } else { String::new() }, px: overlay::text::type_size(cw, ch), radius: 26.0f32.min(ch * 0.3), opacity: 0.92, wrap: true, act: Some(Act::Drag), ..base.clone() });
+            if all && !text.vi.is_empty() { let mut spans = emph::clause(&text.vi); if text.skipped { spans.push((" •".into(), rich::PLAIN)); } v.push(self.subtitle(spans, font, [CX, CY, cw, ch], &base)); }
         }
         if show && !v.is_empty() {
-            v.push(Node { key: 3, rect: [CX + cw - 28.0, CY + ch - 28.0, 24.0, 24.0], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 0.72), label: "◢".into(), px: 13.0, opacity: 0.0, font: Font::Segoe, ..base.clone() });
+            let mut sign = Node { key: 3, rect: [CX + cw - 28.0, CY + ch - 28.0, 24.0, 24.0], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 0.72), label: "◢".into(), px: 13.0, opacity: 0.0, font: Font::Segoe, ..base.clone() };
+            if reading { sign.skin = flat([0.0; 4], [0.0; 4], with(self.page_ink(&p).text, 0.6)); sign.opacity = 1.0; sign.art = Art::Pane; } v.push(sign);
             // Every edge and corner of the card can be pulled. The targets are as wide as Windows' own.
             let (e, c) = (7.0, 22.0); let (l, t, rr, b) = (CX, CY, CX + cw, CY + ch);
             for (i, (m, rect)) in [(1, [l - e, t, 2.0 * e, ch]), (4, [rr - e, t, 2.0 * e, ch]), (2, [l, t - e, cw, 2.0 * e]), (8, [l, b - e, cw, 2.0 * e]),
@@ -146,7 +174,11 @@ impl Ui {
         }
         if !show { return v; }
         if self.tucked {
-            v.push(Node { key: 15, rect: [CX + cw - 54.0, CY + 9.0, 36.0, 20.0], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 1.0), label: "•••".into(), px: 14.0, opacity: 0.0, font: Font::Segoe, act: Some(Act::Tuck), ..base.clone() });
+            // Only the sign itself, with a light around it and no ground: white on dark, blue on a light page.
+            let dark = if reading { std::ptr::eq(self.page_ink(&p), &emph::ON_DARK) } else { !self.light() };
+            let hot = if self.hover == Some(15) { 1.0 } else { 0.0 };
+            v.push(Node { key: 15, rect: [CX + cw - 54.0, CY + 6.0, 40.0, 30.0], skin: if dark { flat([64.0, 156.0, 255.0, 0.75 + 0.25 * hot], [0.0; 4], [255.0, 255.0, 255.0, 1.0]) } else { flat([59.0, 130.0, 246.0, 0.42 + 0.35 * hot], [0.0; 4], [29.0, 78.0, 216.0, 1.0]) },
+                opacity: 1.0, art: Art::Bars, act: Some(Act::Tuck), ..base.clone() });
             return v;
         }
         // The bar: a sheet of dark glass with the buttons on it.
@@ -161,6 +193,7 @@ impl Ui {
                 ..glass(key, [x, CY - 72.0, w, 42.0], if key == 10 { Pane::Chosen } else { Pane::Tile }, 12.0) });
             x += w + 8.0;
         }
+        if reading && p.strip && !self.panel { self.strip(&p, all, &base, &mut v); }
         if self.panel {
             let (x, y) = (self.on_screen(CX + (cw - PW) / 2.0, PW), if self.below() { if reading { CY + HEAD + 8.0 } else { CY + ch + 14.0 } } else { CY - 92.0 - PH }); let at = |dx: f32, dy: f32, w: f32, h: f32| [x + dx, y + dy, w, h];
             v.push(Node { key: 20, rect: at(0.0, 0.0, PW, PH), skin: Skin::Flat(DOCK, 1.0), radius: 26.0, opacity: 0.97, act: Some(Act::Drag), ..base.clone() });
@@ -176,7 +209,7 @@ impl Ui {
             for (k, dx, w, d, title, val, sub, act, usual) in [
                 (LOUD, 16.0, 252.0, 132.0, "Giọng Việt", if p.loud == 0 { "Tắt".into() } else { format!("{}%", p.loud) }, "độ to", "Đặt lại", p.loud == 100),
                 (KEEP, 280.0, 300.0, 156.0, "Tiếng gốc khi đọc", match self.s.keep().0 { 0 => "Tắt".into(), n => format!("{n}%") }, if self.s.keep().0 == 0 { "tiếng gốc" } else { "còn lại" }, "Tự động", keep),
-                (TONE, 592.0, 252.0, 132.0, "Nền phụ đề", if tone > 0 { format!("+{tone}") } else { tone.to_string() }, tone_name(tone, self.light()), "Đặt lại", tone == 0)] {
+                (TONE, 592.0, 252.0, 132.0, if reading { "Nền kính" } else { "Nền phụ đề" }, if tone > 0 { format!("+{tone}") } else { tone.to_string() }, tone_name(tone, self.light()), "Đặt lại", tone == 0)] {
                 let i = k as u16; let mid = dx + w / 2.0; let c = 78.0 + 78.0 + 6.0; v.push(glass(110 + i, at(dx, 48.0, w, 232.0), Pane::Well, 18.0));
                 v.push(text(113 + i, at(dx, 56.0, w, 22.0), title, 14.0, 1.0));
                 if k == KEEP && !sys::CAN_DUCK { v.push(Node { wrap: true, ..text(116, at(dx + 20.0, 110.0, w - 40.0, 90.0), sys::NO_DUCK, 14.0, 0.9) }); continue; }
@@ -206,35 +239,107 @@ impl Ui {
         v
     }
 
-    /// The translations, over the places of the originals. The glass under a patch blurs the original letters.
-    fn patches(&self, p: &config::Prefs, base: &Node, v: &mut Vec<Node>) {
-        let Some((o, d)) = self.g.as_ref().and_then(|g| Some((g.win.outer_position().ok()?, g.win.scale_factor() as f32))) else { return };
-        let glass: lens::Rect = [CX, CY + HEAD, p.lens.0, p.lens.1 - HEAD];
-        for (i, q) in self.s.patches.lock().unwrap().iter().enumerate().take(80) {
-            let Patch { r, room, h, back, kind, .. } = q; if q.vi.is_empty() { continue; }
-            let pad = (h / d * 0.3).clamp(3.0, 7.0); let r = [(r[0] - o.x as f32) / d - pad, (r[1] - o.y as f32) / d - pad * 0.6, r[2] / d + 2.0 * pad, r[3] / d + pad * 1.2];
-            if lens::inside(&r, &glass) < if p.snap { 0.34 } else { 0.95 } { continue; }
-            let px = (h / d * 0.94).clamp(11.0, 40.0); let room = (room / d + pad).max(r[3]);
-            // A single line may run on to the right, inside the glass: Vietnamese is often a little longer.
-            let wide = if *kind == lens::Kind::Cell || r[3] < 2.0 * px { r[2].max((q.vi.chars().count() as f32 * px * 0.56 + px).min(r[2] * 1.5).min(glass[0] + glass[2] - r[0] - 4.0)) } else { r[2] };
-            // How many lines this text takes, a little on the safe side.
-            let tall = |t: &str, px: f32| ((t.chars().count() as f32 * px * 0.55 / (wide - px * 0.7).max(px)).ceil() * px * 1.38 + 3.0).max(px * 1.4);
-            let light = back[0] * 0.3 + back[1] * 0.59 + back[2] * 0.11 > 128.0; let k = 300 + 2 * i as u16; let mut y = r[1]; let fill = [back[0], back[1], back[2], 0.93];
-            let mut put = |key, rect, t: &str, px, a| v.push(Node { key, rect, skin: Skin::Patch(fill, light, a), label: t.into(), px, radius: 5.0, opacity: 0.9, wrap: true, left: true, ..base.clone() });
-            let mut need = tall(&q.vi, px);
-            let mut px = px;
-            if p.view == 1 && *kind != lens::Kind::Cell {
-                // Both texts share the free height; both get smaller together until they fit, or the original gives way.
-                let both = |px: f32| tall(&q.src, px * 0.8) + tall(&q.vi, px); let fit = (0..=12).map(|k| px * (1.0 - 0.035 * k as f32)).find(|v| *v * 0.8 >= 9.0 && both(*v) <= room);
-                if let Some(v) = fit { px = v; let a = tall(&q.src, px * 0.8); put(k + 1, [r[0], y, wide, a], &q.src, px * 0.8, 0.6); y += a; need = tall(&q.vi, px).max(r[3] - a); }
-                else { need = need.clamp(r[3], room).max(px * 1.4); }
-            } else { need = need.clamp(r[3], room).max(px * 1.4); }
-            put(k, [r[0], y, wide, need], &q.vi, px, 1.0);
+    /// Letters that can be read on the page as the glass shows it.
+    fn page_ink(&self, p: &config::Prefs) -> &'static emph::Ink {
+        let veil = if self.light() { self.t.veil.light } else { self.t.veil.dark }; let back = self.s.patches.lock().unwrap().first().map_or([255.0; 3], |q| q.cover.back); emph::ink_on(emph::mix(back, veil, if p.view < 2 { cover_at(self.tone()) } else { 0.0 }))
+    }
+    fn dpr(&self) -> f32 { self.g.as_ref().map_or(1.0, |g| g.win.scale_factor() as f32) }
+    /// The subtitle, with one or two phrases that stand out.
+    fn subtitle(&self, spans: Vec<(String, u8)>, font: Font, rect: [f32; 4], base: &Node) -> Node {
+        let (v, set, d, glass) = (self.t.veil, self.tone(), self.dpr(), self.glassy()); let ink = if self.light() { &emph::ON_LIGHT } else { &emph::ON_DARK }; let ground = if self.light() { v.light } else { v.dark };
+        // The worst page behind the card: white behind a dark one, black behind a light one.
+        let worst = if glass { emph::mix(if self.light() { [0.0; 3] } else { [255.0; 3] }, ground, v.at(v.card, set)) } else { ground }; let halo = if glass { v.halo_at(set) } else { 0.0 };
+        let mut paint = emph::paint(0, ink, worst, 600, false); paint.halo = halo; for h in &mut paint.mark_halo { *h = h.max(halo); }
+        let r = Rich { spans, font, px: overlay::text::type_size(rect[2], rect[3]) * d, w: (rect[2] * d) as u32, h: (rect[3] * d) as u32, line: 1.35, centre: true, paint, lift: None };
+        Node { key: 2, rect, pic: Some(Pic::Text(r, 1.0)), ..base.clone() }
+    }
+
+    /// The translations, set in the places of the originals as if the page had been written that way: what hides the originals, and the texts. `veil` is the glass over the page.
+    fn page_text(&self, p: &config::Prefs, base: &Node, veil: Rgba) -> (Vec<Node>, Vec<Node>) {
+        let (mut covers, mut texts) = (vec![], vec![]); let Some((o, d)) = self.g.as_ref().and_then(|g| Some((g.win.outer_position().ok()?, g.win.scale_factor() as f32))) else { return (covers, texts) };
+        let foot = if p.emphasis == emph::LIST { FOOT } else { 0.0 }; let glass: lens::Rect = [CX, CY + HEAD, p.lens.0, p.lens.1 - HEAD]; let clip = Some([glass[0], glass[1], glass[2], glass[3] - foot]); let all = self.s.patches.lock().unwrap(); let now = Instant::now();
+        let place = |r: &lens::Rect| [(r[0] - o.x as f32) / d, (r[1] - o.y as f32) / d, r[2] / d, r[3] / d]; let seen = |q: &Patch| lens::inside(&place(&q.r), &glass) >= if p.snap { 0.05 } else { 0.95 };
+        let mut born = self.born.borrow_mut(); if born.len() > 300 { born.retain(|k, _| all.iter().any(|q| q.src == *k)); } if all.is_empty() { born.clear(); }
+        let follow = self.cur.as_ref().filter(|c| all.iter().any(|q| q.src == **c)).cloned().or_else(|| all.iter().find(|q| q.kind == lens::Kind::Body && !q.vi.is_empty() && seen(q)).map(|q| q.src.clone()));
+        for q in all.iter().filter(|q| seen(q)).take(80) {
+            use lens::Kind::*; let r = place(&q.r); let done = !q.vi.is_empty(); let ground = emph::mix(q.cover.back, [veil[0], veil[1], veil[2]], veil[3]);
+            if !done && veil[3] < 0.5 { continue; }       // the original is still there to be read
+            let age = if done && self.access.motion { (now - *born.entry(q.src.clone()).or_insert(now)).as_secs_f32() / 0.16 } else { 1.0 }; let shown = age.clamp(0.0, 1.0);
+            if done && veil[3] < 1.0 { let c = q.cover.r; covers.push(Node { key: 700, rect: place(&c), pic: Some(Pic::Cover(q.cover.clone(), shown)), clip, ..base.clone() }); }
+            let ink = emph::ink_on(ground); let weight = match q.kind { Title => 800, Lead => 600, Cell if q.head => 600, _ => 400 }; let h = q.h / d; let px = (h * 0.94).clamp(11.0, 44.0); let single = q.lines <= 1;
+            let style = if q.kind == Cell && p.emphasis == emph::SKIM { 0 } else { p.emphasis }; let quiet = !done || (style == emph::FOLLOW && follow.as_ref() != Some(&q.src));
+            let paint = emph::paint(style, ink, ground, weight, quiet); let line = if q.kind == Title { 1.22 } else if single { 1.42 } else { ((r[3] - h) / (q.lines - 1) as f32 / px).clamp(1.30, 1.60) };
+            // A single line may run on to the right, up to the next text or the edge of the glass: Vietnamese is often longer.
+            let next = all.iter().filter(|z| z.src != q.src || z.r != q.r).map(|z| place(&z.r)).filter(|z| z[0] >= r[0] + r[2] - 2.0 && z[1] < r[1] + r[3] && z[1] + z[3] > r[1]).map(|z| z[0] - 10.0).fold(glass[0] + glass[2] - 16.0, f32::min);
+            let wide = if single { r[2].max((r[2] * 1.7).min(next - r[0])) } else { r[2] * 1.01 }; let room = (q.room / d).max(r[3]);
+            let what = if style == emph::NONE || quiet || matches!(q.kind, Title | Cell) { [false; 3] } else { p.stress }; let spans = if done { emph::page(&q.vi, &q.ideas, what) } else { vec![(q.src.clone(), rich::PLAIN)] };
+            let make = |spans, px: f32, paint: Look, line| Rich { spans, font: base.font, px: px * d, w: (wide * d).max(8.0) as u32, h: 0, line, centre: false, paint, lift: None };
+            let fit = |r: Rich, room: f32, least: f32| { let k = r.key() ^ ((room * 8.0) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15); let mut m = self.fits.borrow_mut(); if m.len() > 600 { m.clear(); } m.entry(k).or_insert_with(|| { let mut r = r; r.fit(room * d, least); r }).clone() };
+            // A bullet goes under with the page; it comes back in the same measure.
+            if let (Some(x), true) = (q.dot, veil[3] > 0.02) { let s = h * 0.3; texts.push(Node { key: 301, rect: [r[0] - x / d - s / 2.0, r[1] + h * 0.5 - s / 2.0, s, s], skin: flat(with(paint.ink, veil[3]), [0.0; 4], [0.0; 4]), radius: s, opacity: 1.0, art: Art::Pane, clip, ..base.clone() }); }
+            let mut put = |mut t: Rich, y: f32| { if let Some((s, at)) = &self.lift { if t.spans.iter().any(|x| x.1 > 0 && x.0 == *s) { let k = at.elapsed().as_secs_f32(); if k < 1.0 { t.lift = Some((s.clone(), (k * std::f32::consts::TAU).sin().abs() * t.px * 0.22)); } } }
+                texts.push(Node { key: 300, rect: [r[0], y, wide, t.h as f32 / d], pic: Some(Pic::Text(t, shown)), clip, ..base.clone() }); };
+            if p.view == 1 && done && !matches!(q.kind, Cell) && q.src != q.vi {
+                // Both texts share the free height and get smaller together; when that is not enough, the original gives way.
+                let small = Look { ink: emph::dim(paint.ink, ground), weight: 400, skim: false, ..paint };
+                let both = (0..=10).find_map(|k| { let v = px * (1.0 - 0.035 * k as f32); let (a, b) = (fit(make(vec![(q.src.clone(), rich::PLAIN)], (v * 0.76).max(9.0), small, 1.3), 9999.0, 1.0), fit(make(spans.clone(), v, paint, line.min(1.4)), 9999.0, 1.0)); ((a.h + b.h) as f32 / d <= room + 2.0).then_some((a, b)) });
+                if let Some((a, b)) = both { let y = r[1] - 1.0; let h = a.h as f32 / d; put(a, y); put(b, y + h); continue; }
+            }
+            let one = px * line * 1.05; let t = fit(make(spans.clone(), px, paint, line), if single { one } else { room }, if single { 0.8 } else { 0.56 });
+            let t = if single && t.h as f32 / d > one + 1.0 { fit(make(spans, px, paint, line.min(1.3)), room, 0.56) } else { t };
+            // The first line stands where the first line of the original stood.
+            let (real, high) = (t.px / d * t.line, t.h as f32 / d); let y = if high <= r[3] && (single || q.kind == Title) { r[1] + (r[3] - high) / 2.0 } else { r[1] + h / 2.0 - real / 2.0 }; put(t, y);
         }
+        (covers, texts)
+    }
+
+    /// The main points of the page in a strip at the foot of the glass, for the way of reading that has one. Kept, because hit testing needs them too.
+    fn points(&self, p: &config::Prefs, pane: &Node, veil: Rgba, v: &[Node]) {
+        let mut out = vec![]; let mut got: Vec<(u8, &str)> = vec![];
+        if p.emphasis == emph::LIST && p.view < 2 {
+            for want in [rich::IDEA, rich::NUMBER, rich::NAME] { for n in v { if let Some(Pic::Text(t, _)) = &n.pic { for (s, k) in &t.spans { if *k == want && got.len() < 6 && !got.iter().any(|g| g.1 == s) { got.push((*k, s)); } } } } }
+            let back = self.s.patches.lock().unwrap().first().map_or([255.0; 3], |q| q.cover.back); let ground = emph::mix(back, [veil[0], veil[1], veil[2]], veil[3]); let ink = emph::ink_on(ground).text; let fill = emph::mix(ground, ink, 0.09);
+            let (cw, ch) = p.lens; let y = CY + ch - FOOT; let d = self.dpr();
+            out.push(Node { key: 179, rect: [CX, CY, cw, ch], skin: flat(with(fill, 1.0), [0.0; 4], [0.0; 4]), clip: Some([CX, y, cw, FOOT]), ..pane.clone() });
+            out.push(Node { key: 178, rect: [CX + 20.0, y, 66.0, FOOT], skin: flat([0.0; 4], [0.0; 4], with(ink, 1.0)), label: if got.is_empty() { String::new() } else { "Ý chính".into() }, px: 14.0, left: true, ..pane.clone() });
+            let mut x = CX + 90.0;
+            for (i, (_, s)) in got.into_iter().enumerate() {
+                let probe = Rich { spans: vec![(s.into(), rich::PLAIN)], font: pane.font, px: 14.0 * d, w: 9999, h: 0, line: 1.0, centre: false, paint: Look { ink, weight: 600, strong: 700, marks: [[ink; 2]; 2], pen: [[0.0; 4]; 2], halo: 0.0, mark_halo: [0.0; 2], rim: ink, glow: 0.0, skim: false }, lift: None };
+                let w = probe.wide() / d + 24.0; if x + w > CX + cw - 36.0 { continue; } let key = 180 + i as u16; let hot = if self.hover == Some(key) { 0.14 } else { 0.0 };
+                out.push(Node { key, rect: [x, y + 8.0, w, 30.0], skin: flat(with(ink, hot), with(ink, 0.8), with(ink, 1.0)), label: s.into(), px: 14.0, radius: 9.0, act: Some(Act::Show(s.into())), ..pane.clone() }); x += w + 8.0;
+            }
+        }
+        *self.chips.borrow_mut() = out;
+    }
+
+    /// Where the buttons for what stands out are: under the glass, or inside at its foot when there is no room.
+    fn strip_at(&self, p: &config::Prefs) -> (f32, f32) {
+        let (cw, ch) = p.lens; let x = self.on_screen(CX + (cw - STRIP.0) / 2.0, STRIP.0); let y = CY + ch + 12.0;
+        let end = self.g.as_ref().and_then(|g| Some(((g.win.current_monitor()?, g.win.outer_position().ok()?), g.win.scale_factor() as f32))).filter(|_| !self.away).map_or(H, |((m, o), d)| ((m.position().y + m.size().height as i32 - o.y) as f32 / d).min(H));
+        (x, if y + STRIP.1 + 6.0 <= end { y } else { CY + ch - STRIP.1 - 12.0 - if p.emphasis == emph::LIST { FOOT } else { 0.0 } })
+    }
+    /// Nine ways to present the page, each written the way it looks, and what may stand out.
+    fn strip(&self, p: &config::Prefs, all: bool, base: &Node, v: &mut Vec<Node>) {
+        let (x, y) = self.strip_at(p); let d = self.dpr(); let glass = |key, rect, p, radius| Node { key, rect, skin: Skin::Glass(p), radius, opacity: 1.0, art: Art::Sheet, ..base.clone() };
+        v.push(Node { key: 160, rect: [x, y, STRIP.0, STRIP.1], skin: Skin::Flat(DOCK, 1.0), radius: 20.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() }); v.push(glass(161, [x, y, STRIP.0, STRIP.1], Pane::Plate, 20.0));
+        let (w, h) = ((STRIP.0 - 18.0 - 4.0 * 7.0) / 5.0, 40.0); let ground = [40.0, 42.0, 48.0]; let white = [255.0; 3];
+        for (i, name) in emph::STYLES.iter().enumerate() {
+            let (k, on) = (i as u8, p.emphasis == i as u8); let r = [x + 9.0 + (w + 7.0) * (i % 5) as f32, y + 9.0 + (h + 6.0) * (i / 5) as f32, w, h];
+            v.push(Node { act: Some(Act::Emph(k)), label: if on || k == emph::NONE { name.to_string() } else { String::new() }, px: 13.5, ..glass(162 + i as u16, r, if on { Pane::Chosen } else { Pane::Tile }, 12.0) });
+            if !all || on || k == emph::NONE { continue; }
+            let mut paint = emph::paint(k, &emph::ON_DARK, ground, 400, false); paint.strong = 700; paint.mark_halo = [0.0; 2]; let kind = if matches!(k, emph::PEN | emph::SHIFT) { rich::NAME } else { rich::NUMBER };
+            let spans = match k { emph::SPOT | emph::FOLLOW => { let (a, b) = name.split_once(' ').unwrap(); paint.marks = [[white; 2]; 2]; paint.ink = [176.0, 178.0, 184.0]; paint.weight = 600; vec![(a.into(), kind), (format!(" {b}"), rich::PLAIN)] } emph::SKIM => vec![(name.to_string(), rich::PLAIN)], _ => vec![(name.to_string(), kind)] };
+            let t = Rich { spans, font: base.font, px: 13.5 * d, w: (w * d) as u32, h: (h * d) as u32, line: 1.35, centre: true, paint, lift: None }; v.push(Node { key: 174, rect: r, pic: Some(Pic::Text(t, 1.0)), ..base.clone() });
+        }
+        let (x0, z) = (x + 9.0 + (w + 7.0) * 4.0, (w - 10.0) / 3.0);
+        for (i, t) in ["Số", "Tên", "Ý"].into_iter().enumerate() { v.push(Node { label: t.into(), px: 12.5, act: Some(Act::Stress(i as u8)), ..glass(171 + i as u16, [x0 + (z + 5.0) * i as f32, y + 55.0, z, h], if p.stress[i] { Pane::Chosen } else { Pane::Tile }, 12.0) }); }
     }
 
     /// Looks whether the page under the glass has come to rest, and sends a picture of it to be read.
     fn scan(&mut self) {
+        if let (true, false, true, Some(k), Some(g)) = (self.away, self.sent, self.reading(), &self.page, &self.g) { if let (Ok(px), Ok(o)) = (std::fs::read(k), g.win.outer_position()) {
+            let (d, z) = (g.win.scale_factor() as f32, g.win.inner_size()); let f = |v: f32| (v * d).round() as i32; let (w, h) = self.s.prefs.lock().unwrap().lens;
+            let _ = self.page_out.send(Page { px, area: [o.x, o.y, z.width as i32, z.height as i32], glass: [o.x + f(CX), o.y + f(CY + HEAD), f(w), f(h - HEAD)] }); self.sent = true; } return; }
         if !self.reading() || self.s.modes.paused.load(Relaxed) || self.grip.is_some() { return; }
         let (Some(l), Some(g)) = (&self.live, &self.g) else { return }; let Ok(o) = g.win.outer_position() else { return }; let d = g.win.scale_factor() as f32;
         let p = self.s.prefs.lock().unwrap().clone(); let f = |v: f32| (v * d).round() as i32; let glass = [o.x + f(CX), o.y + f(CY + HEAD), f(p.lens.0), f(p.lens.1 - HEAD)];
@@ -261,12 +366,12 @@ impl Ui {
         let now = (o.x + (CX * d) as i32, o.y + (CY * d) as i32); let mut c = if reading { p.lens_at.unwrap_or(now) } else { p.card.unwrap_or(now) };
         if let (true, Some(m)) = (reading, win.current_monitor()) { let (q, z) = (m.position(), m.size());      // all of it on the screen, with the buttons above it
             c.0 = c.0.min(q.x + z.width as i32 - (p.lens.0 * d) as i32 - 8).max(q.x + 8); c.1 = c.1.min(q.y + z.height as i32 - (p.lens.1 * d) as i32 - 56).max(q.y + (90.0 * d) as i32); }
-        win.set_outer_position(PhysicalPosition::new(c.0 - (CX * d) as i32, c.1 - (CY * d) as i32));
+        if !self.away { win.set_outer_position(PhysicalPosition::new(c.0 - (CX * d) as i32, c.1 - (CY * d) as i32)); }
     }
 
     /// Moves something wider than the card sideways until it is inside the window and on the monitor.
     fn on_screen(&self, x: f32, w: f32) -> f32 {
-        let (mut lo, mut hi) = (8.0f32, W - 8.0 - w);
+        let (mut lo, mut hi) = (8.0f32, W - 8.0 - w); if self.away { return x.min(hi).max(lo).round(); }
         if let Some((o, m, d)) = self.g.as_ref().and_then(|g| Some((g.win.outer_position().ok()?, g.win.current_monitor()?, g.win.scale_factor() as f32))) {
             lo = lo.max((m.position().x - o.x) as f32 / d + 8.0); hi = hi.min((m.position().x + m.size().width as i32 - o.x) as f32 / d - 8.0 - w);
         }
@@ -282,8 +387,7 @@ impl Ui {
     /// Desktop rectangle behind everything that is showing, with room for the blur.
     fn area(&self, nodes: &[Node]) -> Option<Area> {
         let win = &self.g.as_ref()?.win; let (o, d) = (win.outer_position().ok()?, win.scale_factor() as f32); let f = |v: f32| (v * d) as i32;
-        let near = nodes.iter().filter(|n| n.key < 300);        // patches lie inside what is captured for them anyway
-        let b = near.fold(None, |b: Option<[f32; 4]>, n| { let r = n.rect; let e = [r[0], r[1], r[0] + r[2], r[1] + r[3]];
+        let b = nodes.iter().fold(None, |b: Option<[f32; 4]>, n| { let r = n.rect; let e = [r[0], r[1], r[0] + r[2], r[1] + r[3]];
             Some(b.map_or(e, |b| [b[0].min(e[0]), b[1].min(e[1]), b[2].max(e[2]), b[3].max(e[3])])) })?;
         let b = if self.reading() { let (w, h) = self.size(); [b[0].min(CX - REACH.0), b[1].min(CY + HEAD - REACH.1), b[2].max(CX + w + REACH.0), b[3].max(CY + h + REACH.1)] } else { b };
         Some([o.x + f(b[0] - 40.0), o.y + f(b[1] - 40.0), f(b[2] - b[0] + 80.0), f(b[3] - b[1] + 80.0)])
@@ -331,14 +435,13 @@ impl Ui {
                 let (v, set) = (self.t.veil, self.tone()); let card = n.key == 1; let of_card = matches!(n.key, 1 | 3 | 15); let light = of_card && self.light(); let halo = if of_card && glass { v.halo_at(set) } else { 0.0 };
                 b.text_shadow.y = 0.0; b.text_shadow.blur = if halo > 0.0 { 5.0 } else { 2.0 };
                 let mut fill = *fill; if card { fill[..3].copy_from_slice(if light { &v.light } else { &v.dark }); if glass { fill[3] = v.at(v.card, set); } }
-                if matches!(n.key, 9 | 20) && glass { fill[3] = 0.80; }
+                if matches!(n.key, 9 | 20 | 160) && glass { fill[3] = 0.80; }
                 let edge = if glass && card { v.at(v.border, set) } else { 0.14 };
-                let ink = if light { v.text_dark } else { [255.0; 3] }; let rim = if light { [30.0, 40.0, 46.0] } else { [214.0, 226.0, 226.0] }; let deep = matches!(n.key, 1 | 9 | 20);
+                let ink = if light { v.text_dark } else { [255.0; 3] }; let rim = if light { [30.0, 40.0, 46.0] } else { [214.0, 226.0, 226.0] }; let deep = matches!(n.key, 1 | 9 | 20 | 160);
                 let two = if let Act::Knob(k) = n.act.clone().unwrap_or(Act::Drag) { ARC[k as usize] } else { [[0.0; 4]; 2] };
                 (b, Style { fill, border: if empty { [0.0; 4] } else { [rim[0], rim[1], rim[2], edge] }, top: two[0], bottom: two[1], shadow: [0.0, 0.0, 0.0, if deep { 0.30 } else { 0.0 }],
                     label: [ink[0], ink[1], ink[2], if light { 1.0 - (1.0 - a) * 0.4 } else { *a }], shadow_y: 4.0, shadow_blur: 20.0, scale: 1.0, text_shadow: if light { -halo } else { halo }, depth: 0.0, sink: 0.0 }) }
-            Skin::Patch(fill, light, a) => { let ink = if *light { [22.0, 24.0, 28.0] } else { [250.0, 250.0, 252.0] }; b.text_shadow.y = 0.0;
-                (b, Style { fill: *fill, border: [56.0, 225.0, 255.0, 0.35], top: [0.0; 4], bottom: [0.0; 4], shadow: [0.0; 4], label: [ink[0], ink[1], ink[2], *a], shadow_y: 0.0, shadow_blur: 0.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }) }
+            Skin::Raw(st) => { b.text_shadow.y = 0.0; (b, *st) }
             Skin::Glass(p) => {
                 let (hot, held) = (n.act.is_some() && self.hover == Some(n.key), self.down == Some(n.key)); b.text_shadow.y = 0.0; let w = |a: f32| [255.0, 255.0, 255.0, a]; let k = |a: f32| [0.0, 0.0, 0.0, a];
                 let now = self.t.look.iter().position(|l| l.key == self.s.prefs.lock().unwrap().look).unwrap_or(0);
@@ -360,6 +463,10 @@ impl Ui {
             Act::Wake(Wake::Reading) => self.change_mode(),
             Act::Pause => { let p = !s.modes.paused.fetch_xor(true, Relaxed); s.log(format!("paused={p}")); if !p { self.watcher.again(); } self.near_at = Instant::now(); }
             Act::View => { let mut p = s.prefs.lock().unwrap(); p.view = (p.view + 1) % 3; s.log(format!("view={}", p.view)); self.dirty = Some(Instant::now()); }
+            Act::Strip => { let mut p = s.prefs.lock().unwrap(); p.strip = !p.strip; self.dirty = Some(Instant::now()); }
+            Act::Emph(k) => { s.prefs.lock().unwrap().emphasis = k; s.log(format!("emphasis={k}")); self.dirty = Some(Instant::now()); }
+            Act::Stress(k) => { let mut p = s.prefs.lock().unwrap(); let k = k as usize; p.stress[k] = !p.stress[k]; s.log(format!("stress={:?}", p.stress)); self.dirty = Some(Instant::now()); }
+            Act::Show(t) => self.lift = Some((t, Instant::now())),
             Act::Snap => { let mut p = s.prefs.lock().unwrap(); p.snap = !p.snap; self.dirty = Some(Instant::now()); self.watcher.again(); }
             Act::Menus => { let mut p = s.prefs.lock().unwrap(); p.skip_menus = !p.skip_menus; self.dirty = Some(Instant::now()); self.watcher.again(); }
             Act::Match => { let mut p = s.prefs.lock().unwrap(); p.match_voices = !p.match_voices; s.log(format!("match={}", p.match_voices)); self.dirty = Some(Instant::now()); }
@@ -401,8 +508,8 @@ impl Ui {
     }
 
     fn draw(&mut self) {
-        let mark = CYAN;
-        self.refresh_glass(); let calm = !self.access.motion; let op = if self.glassy() || self.solid() { 1.0 } else { 0.0 }; let nodes = self.nodes(); let now = Instant::now(); let mut moving = false;
+        self.refresh_glass(); let calm = !self.access.motion; let op = if self.glassy() || self.solid() { 1.0 } else { 0.0 }; let nodes = self.scene(true); let now = Instant::now(); let mut moving = false;
+        if self.lift.as_ref().is_some_and(|l| l.1.elapsed() > Duration::from_secs(1)) { self.lift = None; } moving |= self.lift.is_some() || nodes.iter().any(|n| matches!(&n.pic, Some(Pic::Text(_, a) | Pic::Cover(_, a)) if *a < 1.0));
         let ready: Vec<_> = nodes.into_iter().map(|n| {
             let (b, to) = self.style_of(&n);
             let st = if matches!(n.skin, Skin::Glass(..)) {
@@ -418,11 +525,14 @@ impl Ui {
             _ => { g.surf.configure(&g.r.dev, &g.conf); g.win.request_redraw(); return; }
         };
         let dpr = g.win.scale_factor() as f32;
-        g.r.draw(&self.t.button, dpr, &g.soft, &tex.texture, &[], Paint::Clear);
-        for (n, b, style) in &ready {
-            g.r.draw(b, dpr, &g.soft, &tex.texture, &[Item { rect: n.rect.map(|v| (v * dpr).round()), style: *style, label: &n.label, focused: false, mark: n.mark.then_some(mark),
-                px: n.px, radius: n.radius, opacity: if n.opacity > 0.0 { n.opacity.max(op) } else { 0.0 }, wrap: n.wrap, font: n.font, left: n.left, art: n.art }], Paint::Keep);
-        }
+        g.r.draw(&self.t.button, dpr, &g.soft, &tex.texture, &[], Paint::Clear); let real = dpr;
+        // One node on a target with `dpr` pixels to a logical one. Paragraphs were made for the real screen.
+        let put = |to: &wgpu::Texture, dpr: f32, soft: &Soft, (n, b, style): &(Node, glass_tokens::Button, Style), p: Paint| { let at = n.rect.map(|v| (v * dpr).round()); let clip = n.clip.map(|c| c.map(|v| (v * dpr).round())); let k = dpr / real;
+            match &n.pic {
+                Some(Pic::Text(t, a)) => { let m = t.margin() as f32 * k; g.r.picture(to, [at[0] - m, at[1] - m, t.w as f32 * k + 2.0 * m, t.h as f32 * k + 2.0 * m], t.key(), *a, clip, || t.draw()); }
+                Some(Pic::Cover(c, a)) => g.r.picture(to, at, c.key, *a, clip, || (c.w, c.h, c.px.clone())),
+                None => g.r.draw(b, dpr, soft, to, &[Item { rect: at, style: *style, label: &n.label, focused: false, mark: None, px: n.px, radius: n.radius, opacity: if n.opacity > 0.0 { n.opacity.max(op) } else { 0.0 }, wrap: n.wrap, font: n.font, left: n.left, art: n.art, clip }], p) } };
+        for n in &ready { put(&tex.texture, dpr, &g.soft, n, Paint::Keep); }
         if let Some(f) = std::env::var_os("KD_SNAP") { if self.live.as_ref().is_some_and(|l| l.frames() == 20) || self.shoot.is_some() {
             let f = self.shoot.take().map_or(f.clone(), |n| { let mut p = f; p.push(format!("{n}.png")); p });
             // KD_PAGE=<file>.bgra is a drawn desktop, in KD_SNAP_SCALE times the window's size, for sharper pictures.
@@ -433,8 +543,7 @@ impl Ui {
                 g.r.q.write_texture(back.as_image_copy(), &px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.0 * 4), rows_per_image: None }, back.size()); own = g.r.soften(&b, dpr, &back, None); soft = &own;
             }
             let t = g.r.canvas(size.0, size.1); let mut p = Paint::Backdrop;
-            for (n, b, style) in &ready { g.r.draw(b, dpr, soft, &t, &[Item { rect: n.rect.map(|v| (v * dpr).round()), style: *style, label: &n.label, focused: false, mark: n.mark.then_some(mark),
-                px: n.px, radius: n.radius, opacity: if n.opacity > 0.0 { n.opacity.max(op) } else { 0.0 }, wrap: n.wrap, font: n.font, left: n.left, art: n.art }], p); p = Paint::Keep; }
+            for n in &ready { put(&t, dpr, soft, n, p); p = Paint::Keep; }
             g.r.save(&t, std::path::Path::new(&f));
         } }
         g.r.q.present(tex); if moving { g.win.request_redraw(); }
@@ -445,7 +554,7 @@ impl Ui {
         let v: serde_json::Value = serde_json::from_str(line).unwrap(); let (f, b) = (|k: &str| v[k].as_f64().map(|x| x as f32), |k: &str| v[k].as_bool());
         if let (Some(w), Some(h)) = (f("w"), f("h")) { self.set_size(w, h); }
         { let mut p = self.s.prefs.lock().unwrap(); if let Some(x) = v["look"].as_str() { p.look = x.into(); } if let Some(x) = v["font"].as_str() { p.font = x.into(); } if let Some(x) = v["voice"].as_str() { p.voice = x.into(); } }
-        if let Some(t) = f("tone") { self.set_tone(t as i8); } if let Some(k) = f("keep") { self.s.prefs.lock().unwrap().keep = (k >= 0.0).then_some(k as u8); } if let Some(x) = f("tab") { self.tab = x as u8; } if let Some(x) = f("loud") { self.s.prefs.lock().unwrap().loud = x as u8; } if let Some(x) = b("panel") { self.panel = x; } if let Some(x) = b("bare") { self.tucked = x; }
+        if let Some(t) = f("tone") { self.set_tone(t as i8); } if let Some(k) = f("keep") { self.s.prefs.lock().unwrap().keep = (k >= 0.0).then_some(k as u8); } if let Some(x) = f("tab") { self.tab = x as u8; } if let Some(x) = f("loud") { self.s.prefs.lock().unwrap().loud = x as u8; } if let Some(x) = b("panel") { self.panel = x; } if let Some(x) = f("emphasis") { self.s.prefs.lock().unwrap().emphasis = x as u8; } if let Some(x) = b("ideas") { self.s.prefs.lock().unwrap().stress[2] = x; } if let Some(x) = f("view") { self.s.prefs.lock().unwrap().view = x as u8; } if let Some(x) = b("bare") { self.tucked = x; }
         for (k, a) in [("on", &self.s.on), ("mic", &self.s.mic), ("busy", &self.s.sampling)] { if let Some(x) = b(k) { a.store(x, Relaxed); } }
         self.near_at = Instant::now(); if let Some(x) = v["text"].as_str() { let x = x.to_string(); self.s.edit(|t| *t = Text { vi: x, ..Default::default() }); }
         self.shoot = v["name"].as_str().map(String::from); if let Some(g) = &self.g { g.win.request_redraw(); }
@@ -486,6 +595,7 @@ impl ApplicationHandler<Wake> for Ui {
         let card = ok.or_else(|| win.primary_monitor().map(|m| { let (o, z) = (m.position(), m.size());
             (o.x + (z.width as f32 - cw * d) as i32 / 2, o.y + (z.height as f32 * 0.90 - ch * d) as i32) }));
         if let Some(c) = card { win.set_outer_position(PhysicalPosition::new(c.0 - (CX * d) as i32, c.1 - (CY * d) as i32)); }
+        if self.away { win.set_outer_position(PhysicalPosition::new(-9000, 0)); }
         let mut i = wgpu::InstanceDescriptor::new_without_display_handle(); i.backends = API;
         #[cfg(windows)] { i.backend_options.dx12.presentation_system = wgpu::Dx12SwapchainKind::DxgiFromVisual; }
         let inst = wgpu::Instance::new(i); let surf = inst.create_surface(win.clone()).unwrap();
@@ -526,7 +636,11 @@ impl ApplicationHandler<Wake> for Ui {
         }
         let inside = |r: [f32; 4], m: f32| x >= r[0] - m && x < r[0] + r[2] + m && y >= r[1] - m && y < r[1] + r[3] + m;
         let was = self.controls(); let (cw, ch) = self.size();
-        let near = !self.robot && inside([CX, CY - 80.0, cw, ch + 84.0], 16.0);
+        let foot = if self.reading() && self.s.prefs.lock().unwrap().strip && !self.tucked { STRIP.1 + 14.0 } else { 0.0 }; let near = !self.robot && inside([CX, CY - 80.0, cw, ch + 84.0 + foot], 16.0);
+        if self.reading() && self.s.prefs.lock().unwrap().emphasis == emph::FOLLOW {
+            let under = self.s.patches.lock().unwrap().iter().find(|q| !q.vi.is_empty() && p.x as f32 >= q.r[0] - 24.0 && (p.x as f32) < q.r[0] + q.r[2] + 24.0 && p.y as f32 >= q.r[1] - 5.0 && (p.y as f32) < q.r[1] + q.r[3].max(q.h * 1.4) + 5.0).map(|q| q.src.clone());
+            if under.is_some() && under != self.cur && inside([CX, CY + HEAD, cw, ch - HEAD], 0.0) { self.cur = under; win.request_redraw(); }
+        }
         if self.near && !near { self.near_at = Instant::now(); } self.near = near;
         let hit = if self.robot { None } else { self.nodes().iter().rev().find(|n| n.act.is_some() && inside(n.rect, 0.0)).map(|n| (n.key, n.act.clone())) };
         // A press anywhere else puts the gallery away.

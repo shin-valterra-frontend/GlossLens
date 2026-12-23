@@ -11,7 +11,7 @@ pub struct Word { pub r: Rect, pub text: String }
 pub type Line = Vec<Word>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Kind { Title, Body, Item, Cell, Caption }
+pub enum Kind { Title, /** the larger paragraph that opens an article */ Lead, Body, Item, Cell, Caption }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block { pub r: Rect, pub text: String, pub kind: Kind, /** height of its letters */ pub h: f32, pub lines: usize }
 
@@ -95,7 +95,9 @@ pub fn blocks(lines: &[Line], skip_menus: bool) -> Vec<Block> {
     for b in out.iter_mut().filter(|b| b.kind == Kind::Body) {
         if b.h > 1.28 * usual && b.lines <= 5 { b.kind = Kind::Title; } else if b.h < 0.82 * usual { b.kind = Kind::Caption; }
     }
-    out.retain(|b| b.text.chars().filter(|c| c.is_alphabetic()).count() >= if b.text.chars().any(cjk) { 1 } else { 2 });
+    if let Some(i) = (1..out.len()).find(|i| out[i - 1].kind == Kind::Title && out[*i].kind == Kind::Body && out[*i].h > 1.1 * usual && out[*i].lines <= 5) { out[i].kind = Kind::Lead; }
+    // Numbers in a table are kept: they need no translation, but they have to stay when the page is covered.
+    out.retain(|b| (b.kind == Kind::Cell && b.text.chars().any(|c| c.is_ascii_digit())) || b.text.chars().filter(|c| c.is_alphabetic()).count() >= if b.text.chars().any(cjk) { 1 } else { 2 });
     out
 }
 
@@ -122,6 +124,11 @@ mod tests {
         assert!(room(&b, 1, 3.0) > b[1].r[3] && b[1].r[1] + room(&b, 1, 3.0) < b[2].r[1]);
     }
     #[test]
+    fn opening_paragraph_is_told_from_the_rest() {
+        let b = many(&[(50.0, 40.0, 32.0, "Electric cars get cheaper"), (50.0, 100.0, 17.0, "New plants have cut the price."), (50.0, 150.0, 14.0, "The average price fell last year, a report by one university says, and it will fall again.")]);
+        assert_eq!(b.iter().map(|b| b.kind).collect::<Vec<_>>(), [Kind::Title, Kind::Lead, Kind::Body]);
+    }
+    #[test]
     fn columns_do_not_mix_and_menus_are_left_out() {
         let two = |a: &str, b: &str, y: f32| { let mut l = line(50.0, y, 14.0, a); l.extend(line(500.0, y, 14.0, b)); l };
         let p = [two("The first column talks about the weather in", "The second column is about sports and who", 100.0), two("the north and the snow that fell there", "won the race on Sunday in the city", 124.0)];
@@ -133,7 +140,7 @@ mod tests {
     fn tables_keep_cells_and_lists_keep_points() {
         let row = |y: f32, c: [&str; 3]| -> Line { c.iter().enumerate().flat_map(|(i, t)| line(50.0 + 200.0 * i as f32, y, 14.0, t)).collect() };
         let b = blocks(&[row(100.0, ["Model", "Price", "Range"]), row(130.0, ["Small car", "20,000", "300 miles"]), row(160.0, ["Large car", "45,000", "500 miles"])], true);
-        assert_eq!((b.len(), b.iter().all(|b| b.kind == Kind::Cell)), (7, true), "numbers alone need no translation: {b:?}");
+        assert_eq!((b.len(), b.iter().all(|b| b.kind == Kind::Cell)), (9, true), "{b:?}");
         let b = many(&[(50.0, 100.0, 14.0, "• Open the settings and choose"), (64.0, 124.0, 14.0, "your language"), (50.0, 148.0, 14.0, "• Restart the game"), (50.0, 172.0, 14.0, "3. Enjoy it")]);
         assert_eq!(b.iter().map(|b| b.text.as_str()).collect::<Vec<_>>(), ["• Open the settings and choose your language", "• Restart the game", "3. Enjoy it"]); assert!(b.iter().all(|b| b.kind == Kind::Item));
     }

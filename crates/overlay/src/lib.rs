@@ -2,4 +2,5 @@
 pub mod button;
 pub mod live;
 pub mod render;
+pub mod rich;
 pub mod text;

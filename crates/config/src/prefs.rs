@@ -24,11 +24,13 @@ pub struct Prefs {
     pub lens: (f32, f32), pub lens_at: Option<(i32, i32)>,
     /// Reading: 0 translation over the original, 1 both, 2 the original alone.
     pub view: u8, /** whole paragraphs even where they run past the edge */ pub snap: bool, /** leave out a site's navigation */ pub skip_menus: bool,
+    /// Reading: how what matters stands out (see `emph::STYLES` in the app), whether numbers, names and main ideas do, and whether the buttons for it are open.
+    pub emphasis: u8, pub stress: [bool; 3], pub strip: bool,
     /// Top-left corner of the subtitle card on the desktop, in physical pixels.
     pub card: Option<(i32, i32)>,
 }
 impl Default for Prefs { fn default() -> Self {
-    Self { look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, snap: true, skip_menus: true, card: None } } }
+    Self { look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, snap: true, skip_menus: true, emphasis: 0, stress: [true, true, false], strip: true, card: None } } }
 
 pub const SIZE_MIN: (f32, f32) = (280.0, 56.0);
 pub const SIZE_MAX: (f32, f32) = (1380.0, 300.0);
@@ -39,7 +41,7 @@ pub fn card_size(w: f32, h: f32) -> (f32, f32) {
 }
 
 /// The reading glass is taller; below its smallest size no paragraph fits.
-pub fn lens_size(w: f32, h: f32) -> (f32, f32) { if !w.is_finite() || !h.is_finite() { return (760.0, 520.0); } (w.clamp(320.0, SIZE_MAX.0), h.clamp(160.0, 740.0)) }
+pub fn lens_size(w: f32, h: f32) -> (f32, f32) { if !w.is_finite() || !h.is_finite() { return (760.0, 520.0); } (w.clamp(480.0, SIZE_MAX.0), h.clamp(160.0, 740.0)) }
 
 impl Prefs {
     pub fn load(p: &Path) -> Self {
@@ -48,7 +50,7 @@ impl Prefs {
         #[derive(Deserialize)] struct Old { glass: Option<bool>, scale: Option<f32>, size: Option<(f32, f32)> }
         let old = std::fs::read_to_string(p).ok().and_then(|t| toml::from_str::<Old>(&t).ok());
         if let Some(Old { scale: Some(k), size: None, .. }) = old { s.size = (900.0 * k, 102.0 * k); }
-        s.size = card_size(s.size.0, s.size.1); s.lens = lens_size(s.lens.0, s.lens.1); s.view = s.view.min(2);
+        s.size = card_size(s.size.0, s.size.1); s.lens = lens_size(s.lens.0, s.lens.1); s.view = s.view.min(2); if s.emphasis > 8 { s.emphasis = 0; }
         s.tone = s.tone.clamp(-100, 100); s.keep = s.keep.map(|k| k.min(100)); s.loud = s.loud.min(100);
         if s.tone == 0 && old.is_some_and(|o| o.glass == Some(false)) { s.tone = -100; }
         s

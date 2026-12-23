@@ -13,5 +13,5 @@
 3. Kéo thanh đen trên đầu kính để đặt kính lên bài. Kéo mép để phóng to.
 4. Để yên khoảng một phần tư giây. Tiêu đề hiện trước, rồi tới từng đoạn.
 5. Cuộn trang ngay dưới kính, rồi cuộn lại chỗ cũ: bản dịch phải hiện lại ngay.
-6. Bấm **Đè dịch** để đổi sang **Song ngữ**, rồi **Gốc**. Thử **Tạm dừng** và **Đọc to**.
+6. Bấm **Đè dịch** để đổi sang **Song ngữ**, rồi **Gốc**. Thử **Tạm dừng** và **Đọc**.
 7. **Trọn đoạn** đang bật thì đoạn văn chạy quá mép kính vẫn được dịch hết. Tắt đi thì chỉ dịch đoạn nằm trọn trong kính.

@@ -1,8 +1,8 @@
 """Reading worker: translates the blocks of text found under the glass.
 
-stdin   {"blocks": [{"k": "...", "text": "...", "kind": "title|body|item|cell|caption"}]}     a newer request replaces what is still waiting
+stdin   {"blocks": [{"k": "...", "text": "...", "kind": "title|lead|body|item|cell|caption"}]}     a newer request replaces what is still waiting
 stdout  {"t": "ready"}
-        {"t": "vi", "k": "...", "text": "..."}       "text" is null when the block is Vietnamese already
+        {"t": "vi", "k": "...", "text": "...", "ideas": [[from, to]]}       "text" is null when the block is Vietnamese already; ideas are places in it, in letters
         {"t": "error", "text": "..."}
 """
 import json, os, queue, re, sys, threading
@@ -11,6 +11,7 @@ import mt
 VI = set("ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉĩịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ")      # letters that no other language on this list uses, or hardly
 SYS = ("Bạn là biên dịch viên báo và sách. Dịch văn bản người dùng đưa sang tiếng Việt tự nhiên, đủ ý, đúng nghĩa. Giữ nguyên tên người và tên thương hiệu. Giữ đúng mọi số liệu; ngày tháng viết theo kiểu Việt, ví dụ March 5, 2024 thành ngày 5 tháng 3 năm 2024. "
        "Văn bản do máy đọc từ màn hình nên có thể sai vài chữ cái, hãy hiểu theo nghĩa đúng. Chỉ trả về bản dịch, không giải thích.")
+MARK = (" Trong bản dịch, đặt ** ở hai đầu một cụm nói lên ý chính của đoạn, dài 2 đến 6 từ, không phải con số hay tên riêng. Đánh dấu ngay tại chỗ trong câu, không chép lại cụm đó. Không quá 1 cụm mỗi đoạn; đoạn không có ý chính thì không đánh dấu.")
 KIND = dict(title=" Đây là tiêu đề: dịch gọn như tiêu đề báo Việt, không thêm dấu chấm cuối.", cell=" Đây là một ô trong bảng: dịch thật ngắn, giữ nguyên số.", item=" Đây là một mục trong danh sách: giữ nguyên ký hiệu đầu dòng.", caption=" Đây là chú thích ảnh.")
 
 def vietnamese(t):
@@ -30,11 +31,20 @@ def parts(t, most=700):
         if out[-1] and len(out[-1]) + len(s) > most: out.append("")
         out[-1] = (out[-1] + " " + s).strip()
     return out
+def ideas(t):
+    """Takes the ** marks out and tells where they were. A phrase that was only repeated at the end is dropped."""
+    out, at, places = "", 0, []
+    for m in re.finditer(r"\*\*(.+?)\*\*", t):
+        out += t[at:m.start()]; at = m.end(); p = m[1].strip()
+        if p.rstrip(".").lower() in out.lower() and not t[at:].strip(" .") and re.search(r"[.!?]\s*$", out): out = out.rstrip(); continue
+        if 1 < len(p.split()) <= 9: places.append([len(out), len(out) + len(p)])
+        out += p
+    return (out + t[at:]).replace("**", ""), places
 def translate(model, text, kind):
     if vietnamese(text): return None
-    out = []
+    out = []; mark = MARK if kind in ("body", "lead") and "index" not in model and len(text) > 60 else ""
     for p in parts(text):
-        s = SYS + KIND.get(kind, ""); terms = mt.terms_in(p); a = mt.ask(model, s, p, terms=terms, room=500)
+        s = SYS + KIND.get(kind, "") + mark; terms = mt.terms_in(p); a = mt.ask(model, s, p, terms=terms, room=500)
         if miss := lost(p, a):
             b = mt.ask(model, s + " Bắt buộc giữ đủ các số: " + ", ".join(miss) + ".", p, terms=terms, room=500)
             if len(lost(p, b)) < len(miss): a = b
@@ -61,12 +71,14 @@ def main():
                 return
             todo = w["blocks"][:]
         b = todo.pop(0)
-        try: emit(t="vi", k=b["k"], text=translate(model, b["text"], b["kind"]))
+        try:
+            r = translate(model, b["text"], b["kind"]); clean, at = ideas(r) if r else (None, []); emit(t="vi", k=b["k"], text=clean, ideas=at)
         except Exception as e: emit(t="error", text=f"Không dịch được: {e}")
 if __name__ == "__main__":
     if "--test" in sys.argv:
         assert vietnamese("Các nhà nghiên cứu vừa công bố") and not vietnamese("The café résumé was déjà vu") and lost("in 1998 it cost 1,200", "năm 1998 giá 1.200") == [] and lost("5 of 7", "5 trên bảy") == ["7"]
         assert len(parts("A b c. " * 300)) == 3 and " ".join(parts("One. Two? 0.5 three")) == "One. Two? 0.5 three"
+        assert ideas("Họ **chưa có nơi sạc** xe.") == ("Họ chưa có nơi sạc xe.", [[3, 18]]) and ideas("Anh ấy bước về phía dòng sông. **Bước về phía dòng sông**") == ("Anh ấy bước về phía dòng sông.", []) and ideas("a ** b") == ("a  b", [])
         m = mt.choose()["mt"]; import time
         for k, t in [("title", "AI Revolutionizes Real-Time Translation Across Global Media"), ("body", "Researchers at Stanford announced on March 14, 2025 that the new system, which costs about $1,200, helps readers understand any page in less than 0.5 seconds."), ("cell", "Range (miles)"), ("caption", "Photo: Maria Lopez / Reuters"), ("item", "• Restart the game after you change the language")]:
             t0 = time.time(); r = translate(m, t, k); print(f"{(time.time()-t0)*1000:4.0f}ms {k:8} {r}"); assert not lost(t, r) or k == "title"

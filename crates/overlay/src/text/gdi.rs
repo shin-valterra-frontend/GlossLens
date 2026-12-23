@@ -3,18 +3,19 @@ use super::Font;
 use windows::core::{w, PCWSTR};
 use windows::Win32::{Foundation::*, Graphics::Gdi::*};
 
-/// Name and italic.
-fn face(f: Font) -> (PCWSTR, u32) { match f {
-    Font::Segoe => (w!("Segoe UI Semibold"), 0), Font::Playfair => (w!("Playfair Display"), 1), Font::Cormorant => (w!("Cormorant Garamond"), 1),
-    Font::BeVietnam => (w!("Be Vietnam Pro SemiBold"), 0), Font::Montserrat => (w!("Montserrat SemiBold"), 0), Font::Barlow => (w!("Barlow SemiBold"), 0) } }
+/// Name and italic. The half-bold and extra bold ones are families of their own to Windows; regular and bold share a name.
+fn face(f: Font, weight: i32) -> (PCWSTR, u32) { let semi = (500..700).contains(&weight); match f {
+    Font::Segoe => (if semi { w!("Segoe UI Semibold") } else { w!("Segoe UI") }, 0), Font::Playfair => (w!("Playfair Display"), 1), Font::Cormorant => (w!("Cormorant Garamond"), 1),
+    Font::BeVietnam => (if semi { w!("Be Vietnam Pro SemiBold") } else if weight >= 800 { w!("Be Vietnam Pro ExtraBold") } else { w!("Be Vietnam Pro") }, 0),
+    Font::Montserrat => (if semi { w!("Montserrat SemiBold") } else { w!("Montserrat") }, 0), Font::Barlow => (if semi { w!("Barlow SemiBold") } else { w!("Barlow") }, 0) } }
 
 /// Makes the shipped fonts available to this process only. Returns how many files were loaded.
 pub fn load_fonts(dir: &std::path::Path) -> i32 {
-    Font::ALL.iter().filter_map(|f| f.file()).map(|f| unsafe { (AddFontResourceExW(&windows::core::HSTRING::from(dir.join(f).as_os_str()), FR_PRIVATE, None) > 0) as i32 }).sum()
+    Font::ALL.iter().flat_map(|f| f.files()).map(|(_, f)| unsafe { (AddFontResourceExW(&windows::core::HSTRING::from(dir.join(f).as_os_str()), FR_PRIVATE, None) > 0) as i32 }).sum()
 }
 
 pub struct Canvas { dc: HDC, bmp: HBITMAP, old: HGDIOBJ, of: HGDIOBJ, cur: HFONT, bits: *mut std::ffi::c_void, w: u32, h: u32, font: Font, weight: i32 }
-fn make(font: Font, px: f32, weight: i32) -> HFONT { let (face, italic) = face(font);
+fn make(font: Font, px: f32, weight: i32) -> HFONT { let (face, italic) = face(font, weight);
     unsafe { CreateFontW(-(px.round() as i32), 0, 0, 0, weight, italic, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, face) } }
 
 impl Canvas {
@@ -47,7 +48,7 @@ mod tests {
     #[test]
     fn every_font_is_really_used() {
         super::super::load_fonts(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts")));
-        for f in Font::ALL { let c = Canvas::new(f, 26.0, 600, 40, 40); let mut b = [0u16; 64]; let n = unsafe { GetTextFaceW(c.dc, Some(&mut b)) } as usize;
-            assert_eq!(String::from_utf16_lossy(&b[..n - 1]), unsafe { face(f).0.to_string().unwrap() }); }
+        for (f, weight) in Font::ALL.into_iter().flat_map(|f| [400, 600, 700, 800].map(|w| (f, w))) { let c = Canvas::new(f, 26.0, weight, 40, 40); let mut b = [0u16; 64]; let n = unsafe { GetTextFaceW(c.dc, Some(&mut b)) } as usize;
+            assert_eq!(String::from_utf16_lossy(&b[..n - 1]), unsafe { face(f, weight).0.to_string().unwrap() }); }
     }
 }

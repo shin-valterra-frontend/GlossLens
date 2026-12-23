@@ -1,7 +1,7 @@
 //! Label coverage masks: how much ink falls on each pixel, plus a blurred copy for the shadow. The letters come from the system.
 #[cfg_attr(windows, path = "text/gdi.rs")] #[cfg_attr(target_os = "macos", path = "text/coretext.rs")]
 mod canvas;
-use canvas::Canvas;
+pub(crate) use canvas::Canvas;
 pub use canvas::load_fonts;
 
 /// Typefaces the user can pick: the system's own, three upright ones and two italics. The five ship with the app and cover all Vietnamese letters.
@@ -12,10 +12,15 @@ impl Font {
     pub const ALL: [Font; 6] = [Font::BeVietnam, Font::Montserrat, Font::Barlow, Font::Segoe, Font::Playfair, Font::Cormorant];
     pub fn key(self) -> &'static str { ["segoe", "playfair", "cormorant", "bevietnam", "montserrat", "barlow"][self as usize] }
     pub fn name(self) -> &'static str { [if cfg!(windows) { "Segoe UI" } else { "San Francisco" }, "Playfair Display", "Cormorant Garamond", "Be Vietnam Pro", "Montserrat", "Barlow"][self as usize] }
-    /// File in assets/fonts; the system's own font has none.
-    pub(crate) fn file(self) -> Option<&'static str> { [None, Some("PlayfairDisplay-Italic.ttf"), Some("CormorantGaramond-Italic.ttf"), Some("BeVietnamPro-SemiBold.ttf"), Some("Montserrat-SemiBold.ttf"), Some("Barlow-SemiBold.ttf")][self as usize] }
+    /// Files in assets/fonts with their weights, lightest first; the system's own font has none, and the italics hold every weight in one.
+    pub(crate) fn files(self) -> &'static [(i32, &'static str)] { match self { Font::Segoe => &[], Font::Playfair => &[(400, "PlayfairDisplay-Italic.ttf")], Font::Cormorant => &[(400, "CormorantGaramond-Italic.ttf")],
+        Font::BeVietnam => &[(400, "BeVietnamPro-Regular.ttf"), (600, "BeVietnamPro-SemiBold.ttf"), (700, "BeVietnamPro-Bold.ttf"), (800, "BeVietnamPro-ExtraBold.ttf")],
+        Font::Montserrat => &[(400, "Montserrat-Regular.ttf"), (600, "Montserrat-SemiBold.ttf"), (700, "Montserrat-Bold.ttf")], Font::Barlow => &[(400, "Barlow-Regular.ttf"), (600, "Barlow-SemiBold.ttf"), (700, "Barlow-Bold.ttf")] } }
+    /// The weight that is really there for the one asked for: the next lighter one.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub(crate) fn file(self, weight: i32) -> Option<&'static str> { let f = self.files(); f.iter().rev().find(|f| f.0 <= weight).or(f.first()).map(|f| f.1) }
     /// Some are drawn small or wide on their body; this makes them look the same size.
-    fn grow(self) -> f32 { [1.0, 1.0, 1.22, 0.98, 0.94, 1.08][self as usize] }
+    pub(crate) fn grow(self) -> f32 { [1.0, 1.0, 1.22, 0.98, 0.94, 1.08][self as usize] }
     pub fn from_key(k: &str) -> Self { Self::ALL.into_iter().find(|f| f.key() == k).unwrap_or_default() }
 }
 
@@ -99,7 +104,7 @@ mod tests {
     /// GDI quietly uses another font when it does not find the one asked for, so every font must give its own picture.
     #[test]
     fn every_font_loads_and_draws_vietnamese() {
-        assert_eq!(load_fonts(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts"))), 5);
+        assert_eq!(load_fonts(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts"))), 12);
         let all: Vec<_> = Font::ALL.iter().map(|f| label(*f, "Ẩm thực Huế: thưởng thức những món ngon", 700, 60, 26.0, 600, 1.0, 2.0, true, false)).collect();
         for (i, a) in all.iter().enumerate() { assert!(a.iter().any(|v| *v > 200)); for b in &all[..i] { assert!(a.iter().zip(b).filter(|(x, y)| x.abs_diff(**y) > 90).count() > 800, "{:?}", Font::ALL[i]); } }
         for f in Font::ALL { assert_eq!(Font::from_key(f.key()), f); }

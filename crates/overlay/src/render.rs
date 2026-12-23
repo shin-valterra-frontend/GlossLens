@@ -14,16 +14,16 @@ pub struct Item<'a> { pub rect: [f32; 4], pub style: Style, pub label: &'a str, 
     /// Outline colour that marks the chosen one among several.
     pub mark: Option<Rgba>,
     /// Text size in logical pixels, corner radius, opacity of the body, and whether the text may take two lines.
-    pub px: f32, pub radius: f32, pub opacity: f32, pub wrap: bool, pub font: crate::text::Font, /** text at the left edge */ pub left: bool, /** drawn by the shader instead of the button */ pub art: Art }
+    pub px: f32, pub radius: f32, pub opacity: f32, pub wrap: bool, pub font: crate::text::Font, /** text at the left edge */ pub left: bool, /** drawn by the shader instead of the button */ pub art: Art, /** only this part of the target, in physical pixels */ pub clip: Option<[f32; 4]> }
 
 /// What is not a glass button. Colours come from the style, `top` and `bottom`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Art { None, /** a volume knob with its arc, 0 to 1 */ Knob(f32), /** a see-through sheet laid over what is already drawn, from `top` down to `bottom` */ Sheet, /** a soft light behind the glass, in the colour `top` */ Glow }
-impl Art { fn code(self) -> [f32; 3] { match self { Art::None => [0.0; 3], Art::Knob(v) => [1.0, v, 0.0], Art::Sheet => [2.0, 0.0, 0.0], Art::Glow => [3.0, 0.0, 0.0] } } }
+pub enum Art { None, /** a volume knob with its arc, 0 to 1 */ Knob(f32), /** a see-through sheet laid over what is already drawn, from `top` down to `bottom` */ Sheet, /** a soft light behind the glass, in the colour `top` */ Glow, /** a plain pane in the colour `top` with an even edge */ Pane, /** three thin bars in the colour `label` that give off light in the colour `top` */ Bars }
+impl Art { fn code(self) -> [f32; 3] { match self { Art::None => [0.0; 3], Art::Knob(v) => [1.0, v, 0.0], Art::Sheet => [2.0, 0.0, 0.0], Art::Glow => [3.0, 0.0, 0.0], Art::Pane => [4.0, 0.0, 0.0], Art::Bars => [5.0, 0.0, 0.0] } } }
 
 impl<'a> Item<'a> {
     pub fn button(t: &Button, rect: [f32; 4], style: Style, label: &'a str) -> Self {
-        Self { rect, style, label, focused: false, mark: None, px: t.font_px, radius: t.radius, opacity: 1.0, wrap: false, font: Default::default(), left: false, art: Art::None }
+        Self { rect, style, label, focused: false, mark: None, px: t.font_px, radius: t.radius, opacity: 1.0, wrap: false, font: Default::default(), left: false, art: Art::None, clip: None }
     }
 }
 
@@ -39,7 +39,15 @@ pub enum Paint { /** draw the backdrop first */ Backdrop, /** start from transpa
 
 pub struct Soft { soft: wgpu::TextureView, raw: wgpu::TextureView }
 
-pub struct Renderer { pub dev: wgpu::Device, pub q: wgpu::Queue, smp: wgpu::Sampler, copy: wgpu::RenderPipeline, blur: wgpu::RenderPipeline, btn: wgpu::RenderPipeline,
+/// Part of the target that a clip leaves, or nothing.
+fn cut(c: Option<[f32; 4]>, t: &wgpu::Texture) -> Option<[u32; 4]> {
+    let (w, h) = (t.width() as f32, t.height() as f32); let c = c.unwrap_or([0.0, 0.0, w, h]); let (x, y) = (c[0].clamp(0.0, w), c[1].clamp(0.0, h)); let (r, b) = ((c[0] + c[2]).clamp(0.0, w), (c[1] + c[3]).clamp(0.0, h));
+    (r - x >= 1.0 && b - y >= 1.0).then(|| [x as u32, y as u32, (r - x) as u32, (b - y) as u32])
+}
+
+/// Pictures that are kept, by key, with the count of draws since they were last used.
+type Pics = std::cell::RefCell<std::collections::HashMap<u64, (wgpu::TextureView, u32)>>;
+pub struct Renderer { pub dev: wgpu::Device, pub q: wgpu::Queue, smp: wgpu::Sampler, copy: wgpu::RenderPipeline, blur: wgpu::RenderPipeline, btn: wgpu::RenderPipeline, pic: wgpu::RenderPipeline, pics: Pics,
     /// Drawn labels, kept because the glass repaints 30 times a second while the words stay the same.
     masks: std::cell::RefCell<std::collections::HashMap<String, std::rc::Rc<Vec<u8>>>> }
 
@@ -53,12 +61,31 @@ impl Renderer {
             vertex: wgpu::VertexState { module: &m, entry_point: Some(vs), compilation_options: Default::default(), buffers: &[] },
             fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some(fs), compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState { format: FMT, blend, write_mask: wgpu::ColorWrites::ALL })] }),
-            primitive: wgpu::PrimitiveState { topology: if vs == "vs_btn" { wgpu::PrimitiveTopology::TriangleStrip } else { Default::default() }, ..Default::default() },
+            primitive: wgpu::PrimitiveState { topology: if vs != "vs_full" { wgpu::PrimitiveTopology::TriangleStrip } else { Default::default() }, ..Default::default() },
             depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None });
         let (copy, blur, btn) = (pipe("vs_full", "fs_copy", None), pipe("vs_full", "fs_blur", None),
             pipe("vs_btn", "fs_btn", Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)));
+        let pic = pipe("vs_pic", "fs_pic", Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING));
         let smp = dev.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        Self { masks: Default::default(), copy, blur, btn, smp, dev, q }
+        Self { masks: Default::default(), pics: Default::default(), copy, blur, btn, pic, smp, dev, q }
+    }
+
+    /// Lays a picture (colours already multiplied by their opacity) on the target. `make` runs only for a key not seen lately.
+    pub fn picture(&self, target: &wgpu::Texture, rect: [f32; 4], key: u64, alpha: f32, clip: Option<[f32; 4]>, make: impl FnOnce() -> (u32, u32, Vec<u8>)) {
+        let Some(c) = cut(clip, target) else { return }; let mut pics = self.pics.borrow_mut();
+        if pics.len() > 160 { pics.retain(|_, p| p.1 < 400); if pics.len() > 400 { pics.clear(); } } for p in pics.values_mut() { p.1 += 1; }
+        let e = pics.entry(key).or_insert_with(|| { let (w, h, px) = make();
+            (self.dev.create_texture_with_data(&self.q, &wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[], texture_binding_view_dimension: None }, Default::default(), &px).create_view(&Default::default()), 0) });
+        e.1 = 0; let u: [f32; 8] = [rect[0], rect[1], rect[2], rect[3], target.width() as f32, target.height() as f32, alpha, 0.0];
+        let ub = self.dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&u), usage: wgpu::BufferUsages::UNIFORM });
+        let g = self.dev.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.pic.get_bind_group_layout(0), entries: &[wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&e.0) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.smp) }, wgpu::BindGroupEntry { binding: 3, resource: ub.as_entire_binding() }] });
+        let mut en = self.dev.create_command_encoder(&Default::default());
+        { let mut p = en.begin_render_pass(&wgpu::RenderPassDescriptor { color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &target.create_view(&Default::default()), depth_slice: None, resolve_target: None,
+            ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })], ..Default::default() });
+          p.set_scissor_rect(c[0], c[1], c[2], c[3]); p.set_pipeline(&self.pic); p.set_bind_group(0, &g, &[]); p.draw(0..4, 0..1); }
+        self.q.submit([en.finish()]);
     }
 
     /// An off-screen picture to draw into and save.
@@ -113,6 +140,7 @@ impl Renderer {
                 ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })], ..Default::default() }); }
             self.q.submit([en.finish()]); return;
         }
+        let Some(part) = cut(items[0].clip, target) else { return };
         let (lw, lh) = items.iter().fold((1, 1), |m, i| (m.0.max(i.rect[2].ceil() as u32), m.1.max(i.rect[3].ceil() as u32)));
         let mut masks = Vec::new();
         let b: Vec<Btn> = items.iter().enumerate().map(|(n, i)| {
@@ -147,7 +175,7 @@ impl Renderer {
             let mut p = en.begin_render_pass(&wgpu::RenderPassDescriptor { color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: v, depth_slice: None, resolve_target: None,
                 ops: wgpu::Operations { load, store: wgpu::StoreOp::Store } })], ..Default::default() });
             for (pipe, g, buttons) in steps { p.set_pipeline(pipe); p.set_bind_group(0, g, &[]);
-                if *buttons { p.set_bind_group(1, &bg, &[]); p.draw(0..4, 0..items.len() as u32); } else { p.draw(0..3, 0..1); } }
+                if *buttons { p.set_scissor_rect(part[0], part[1], part[2], part[3]); p.set_bind_group(1, &bg, &[]); p.draw(0..4, 0..items.len() as u32); } else { p.draw(0..3, 0..1); } }
         };
         let clear = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
         let btn = (&self.btn, self.frame(t, dpr, size, &self.btn, [0.0; 2], 1.0, &back.soft), true);

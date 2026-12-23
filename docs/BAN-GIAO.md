@@ -17,7 +17,7 @@ App máy tính dịch tiếng nước ngoài sang tiếng Việt ngay lúc nghe:
 | Dịch | Gemma 4 12B, máy yếu dùng Index-Translate 2B | Gemma 4 E4B, chưa chạy thật trên Mac (máy ảo chỉ có 7 GB) |
 | Giọng đọc | VieNeu, 12 giọng, mỗi người nói một giọng | chạy được, tiếng đầu tiên sau khoảng 0,3 giây trên máy ảo |
 | Hạ tiếng gốc khi đọc | xong, tự động hoặc xoay núm | **chưa có**, bảng tùy chọn ghi rõ điều này |
-| Đang đọc (dịch chữ dưới kính) | chạy với trang tiếng Anh, giao diện chưa duyệt | chưa có |
+| Đang đọc (dịch chữ dưới kính) | xong giao diện đã duyệt, chạy với trang tiếng Anh; bản mới mới thử trên trang vẽ sẵn, chưa cuộn trang thật | chưa có |
 | Lệnh cài | `install.cmd` | `install.sh`, chạy trọn 6 bước trên máy ảo với model dịch nhỏ |
 
 ## Việc đầu tiên trên MacBook
@@ -51,12 +51,7 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 
 ## Chưa chốt
 
-**Chờ chủ dự án trả lời**
-1. Duyệt mẫu Đang đọc lần 5, mã nguồn ở [docs/mau/dang-doc-mau-5.html](mau/dang-doc-mau-5.html). Khung như khung phụ đề, thanh nền -100 tới +100, bỏ khung xanh, bản dịch thay đúng chỗ chữ gốc. Nút "Nhấn từ" trên đầu kính bật tắt dải nút dưới kính: 9 kiểu trình bày, bấm là đổi ngay, và ba nút chọn nhấn những gì. Màu chữ chọn theo nền thật dưới chữ. App chưa đổi theo mẫu này.
-
 **Việc còn lại, đã rõ cách làm**
-- Nhấn từ quan trọng bằng chữ đậm và đổi màu ở cả hai chế độ. Bảng màu, giới hạn số từ và viền bóng ở cuối [DAC-TA.md](../DAC-TA.md).
-- Đang đọc: thêm phông Be Vietnam Pro Regular và ExtraBold, tô lại nền lên chữ gốc, sửa "Ẩn nút" còn để lại thanh trên đầu kính.
 - Đang đọc trên Mac: dùng Vision của Apple để nhận chữ (`crates/lens/src/mac.rs` còn trống). Bộ nhận chữ của Windows chỉ có tiếng Anh trên máy phát triển.
 - Hạ tiếng gốc trên Mac, xem phần process tap ở trên.
 - Sau khi chạy ổn trên MacBook thật, làm bản dựng sẵn cho Mac: chép `GlossLens-mac.zip` từ nhánh kết quả vào `bin/`, rồi README mới công bố lệnh cài cho Mac.
@@ -68,6 +63,8 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 
 ## Đã chốt, đừng làm lại
 
+- Giao diện Đang đọc theo [mẫu 5](mau/dang-doc-mau-5.html): 9 cách trình bày trên dải nút dưới kính, đậm và đổi màu là mặc định. Số liệu và tên riêng tìm bằng quy tắc trong `crates/app/src/emph.rs`, ý chính do Gemma 12B đánh dấu (`workers/lens.py`). Chữ nhiều màu vẽ ở `crates/overlay/src/rich.rs`.
+- Khi ẩn nút, dấu gọi lại là ba vạch mảnh phát sáng, không nền, không viền đen.
 - Tên GlossLens, giấy phép MIT, repo công khai. Commit dùng địa chỉ noreply của GitHub, không đưa email hay tên thật vào repo.
 - Giao diện: bảng "bàn chỉnh âm" ba núm trên nhiều lớp kính, mọi nút là chữ nhật bo tròn, không dùng viên thuốc. Thiết kế mới phải đưa mẫu bấm được để duyệt trước khi sửa app.
 - Đang nghe và Đang đọc dùng chung một kiểu nền kính, cùng núm: -100 tối đặc, 0 kính trong, +100 sáng đặc, giá trị trong `[veil]` của `glass.tokens.toml`. Ở hai đầu, nền che kín phía sau, kể cả ảnh trong bài.
@@ -83,6 +80,6 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 - Phần khác nhau giữa hai hệ điều hành nằm thành cặp: `crates/app/src/sys/{win,mac}.rs`, `crates/overlay/src/live/{win,mac}.rs` (hình sau kính), `crates/overlay/src/text/{gdi,coretext}.rs` (chữ), `crates/audio-capture/src/{win,mac}.rs`, `crates/mixer/src/{win,mac}.rs`, `crates/lens/src/{win,mac}.rs`.
 - Giao diện: `crates/app/src/ui.rs`, hiệu ứng: `crates/overlay/src/glass.wgsl`, số liệu thiết kế: `glass.tokens.toml`, giọng và âm lượng: `runtime.toml`.
 - Nghe, dịch, đọc: `workers/speech.py` (trên Mac gọi `whisper_mac.py`), `mt.py`, `diar.py`, `tts.py`, `lens.py`.
-- Kiểm thử chung: `cargo test`. Trên Windows: `m0/test_clicks.py`, `test_veil.py`, `test_guard.py`, `e2e.py`. Trên Mac: `tools/ci_mac.sh` với `build`, `look`, `install`, `use`.
+- Kiểm thử chung: `cargo test`. Trên Windows: `m0/test_look.py` (chụp giao diện mà không hiện gì lên màn hình), `m0/test_clicks.py` (đặt `KD_AWAY=1` để cửa sổ nằm ngoài màn hình), `test_veil.py`, `test_guard.py`, `e2e.py`. Trên Mac: `tools/ci_mac.sh` với `build`, `look`, `install`, `use`.
 - Đẩy lên nhánh `macos` thì GitHub tự build và thử trên hai máy Mac ảo, kết quả về nhánh `results-macos-15` và `results-macos-26`.
 - Sau khi sửa mã chạy trên Windows: `bash tools/build_public.sh` để cập nhật `bin/glosslens.exe` trước khi đẩy `main`.
