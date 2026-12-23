@@ -44,7 +44,7 @@ Cắm micro vào: người kia nói tiếng Anh, bạn thấy tiếng Việt; b�
 <tr><td><img src="docs/tuy-chon.png" alt="Bảng tùy chọn với kiểu nút, phông chữ, giọng đọc và độ trong của nền"></td><td>
 
 ### Đẹp theo ý bạn
-Sáu kiểu nút, ba phông chữ, một thanh trượt từ tối đặc qua kính trong đến sáng đặc. Chữ luôn giữ độ tương phản dễ đọc.
+Sáu kiểu nút, sáu phông chữ đủ dấu tiếng Việt, một thanh trượt từ tối đặc qua kính trong đến sáng đặc. Chữ luôn giữ độ tương phản dễ đọc.
 </td></tr>
 </table>
 
@@ -122,7 +122,7 @@ Mã nguồn theo giấy phép [MIT](LICENSE). Những phần được tải khi 
 | [MOSS-Audio-Tokenizer-Nano](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX) | Apache 2.0 |
 | [Ollama](https://github.com/ollama/ollama) | MIT |
 | cuBLAS, cuDNN | giấy phép riêng của NVIDIA |
-| Playfair Display, Cormorant Garamond (có sẵn trong repo) | SIL OFL 1.1 |
+| Be Vietnam Pro, Montserrat, Barlow, Playfair Display, Cormorant Garamond (có sẵn trong repo) | SIL OFL 1.1 |
 
 Thiết kế nút theo bài [Liquid Glass Button](https://liquidglassdesign.com/blog/liquid-glass-button).
 
