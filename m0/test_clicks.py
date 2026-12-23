@@ -5,7 +5,7 @@ u = c.windll.user32; u.SetProcessDPIAware(); u.FindWindowW.restype = w.HWND; u.P
 R = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); O = os.path.abspath(sys.argv[1]); os.makedirs(O, exist_ok=True); P = f"{R}/data/user_prefs.toml"; M = f"{O}/mouse.txt"; L = f"{R}/data/app.log"
 keep = open(P, encoding="utf-8").read() if os.path.exists(P) else ""; open(P, "w").write('voice = "Adam"\n'); open(M, "w").write("5 5 0")
 UI = any(n in subprocess.run(["tasklist"], capture_output=True, text=True).stdout for n in ("glosslens.exe", "kinh-dich.exe")); print("window only, the app is in use" if UI else "with voice")
-p = subprocess.Popen([f"{R}/target/release/glosslens.exe"], env=dict(os.environ, KD_MOUSE=M, KD_EXIT="45", KD_OUT="CABLE Input", **({"KD_UI_ONLY": "1"} if UI else {})))
+p = subprocess.Popen([f"{R}/target/release/glosslens.exe"], env=dict(os.environ, KD_MOUSE=M, KD_EXIT="45", KD_OUT="CABLE Input", KD_DUCK_PID=str(os.getpid()), **({"KD_UI_ONLY": "1"} if UI else {})))
 rd = lambda: open(L, encoding="utf-8").read() if os.path.exists(L) else ""; time.sleep(1); t = time.time()
 while ("window ready" if UI else "voice ready") not in rd() and time.time() - t < 30: time.sleep(.2)
 found = []
@@ -41,12 +41,19 @@ time.sleep(.6); check("▶ Mỹ Duyên chooses that voice", pref("voice") == '"M
 # The panel is at 60, 20. Knobs: middle, and where a value lies on the arc.
 import math
 KN = dict(loud=(202, 182), keep=(490, 182), tone=(778, 182))
+if not UI:       # a quiet sound of our own, to see its volume follow the knob
+    import numpy as np, sounddevice as sd
+    api = next(i for i, x in enumerate(sd.query_hostapis()) if "WASAPI" in x["name"]); dev = next(i for i, x in enumerate(sd.query_devices()) if x["hostapi"] == api and x["name"].startswith("CABLE Input") and x["max_output_channels"] >= 2)
+    st = sd.OutputStream(48000, device=dev, channels=2, callback=lambda o, *_: o.fill(1e-4)); st.start()
+vol = lambda: float(subprocess.run([f"{R}/target/release/m0-audio.exe", "vol", "--src", str(os.getpid())], capture_output=True, text=True).stdout.strip() or "nan")
 def turn(name, a, b):
     X, Y = KN[name]; f = lambda v: (X + 50 * math.sin(math.radians(v * 2.7 - 135)), Y - 50 * math.cos(math.radians(v * 2.7 - 135))); press(*f(a))
     for i in range(13): at(*f(a + (b - a) * i / 12), 1); time.sleep(.03)
     time.sleep(.15); up(*f(b)); time.sleep(.6)
 turn("tone", 50, 100); check("background knob turned to the end", pref("tone") == "100"); turn("tone", 100, 50.7); check("and back, caught at 0", pref("tone") == "0")
-turn("keep", 25, 70); check(f"original sound kept by hand {pref('keep')}", pref("keep") in ("69", "70", "71")); click(490, 277); time.sleep(.6); check("Tự động goes back to the automatic level", pref("keep") is None)
+turn("keep", 25, 70); v = None if UI else vol(); check(f"original sound kept by hand {pref('keep')}", pref("keep") in ("69", "70", "71"))
+if not UI: time.sleep(2); a = vol(); check(f"other sound follows the knob at once {v:.2f}, then comes back {a:.2f}", abs(v - .70) < .03 and a > .99)
+if True: click(490, 277); time.sleep(.6); check("Tự động goes back to the automatic level", pref("keep") is None)
 turn("loud", 100, 40); check(f"voice turned down {pref('loud')}", pref("loud") in ("39", "40", "41")); click(202, 277); time.sleep(.6); check("Đặt lại puts it back", pref("loud") == "100")
 click(161, 377); click(570, 348); time.sleep(.6); check("fonts page: Montserrat", pref("font") == '"montserrat"'); click(161, 417); click(412, 344); time.sleep(.6); check(f"colours page: {pref('look')}", pref("look") == '"violet"')
 click(450, 412); time.sleep(.6); check(f"reply language {pref('reply')}", pref("reply") == '"en"'); click(161, 338); time.sleep(.7)
