@@ -144,6 +144,7 @@ impl Ui {
             let frost = if p.view == 2 || self.s.patches.lock().unwrap().is_empty() { 0.0 } else if !self.access.motion { 1.0 } else { (self.frost.get().map_or(0.0, |t| t.elapsed().as_secs_f32()) / 0.16).min(1.0) };
             let mut body = Style { fill: [0.0; 4], border: [214.0, 226.0, 226.0, if light { 0.55 } else { 0.62 }], top: [0.0; 4], bottom: [0.0; 4], shadow: [0.0, 0.0, 0.0, 0.32], label: [0.0; 4], shadow_y: 8.0, shadow_blur: 26.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 };
             if light { body.border = [120.0, 130.0, 134.0, 0.6]; }
+            { let (rim, ink) = (12.0, if light { self.t.veil.light } else { self.t.veil.dark }); let alpha = self.t.veil.at(self.t.veil.card, self.tone()); v.push(Node { key: 1000, rect: [CX - rim, CY - rim, cw + 2.0 * rim, ch + 2.0 * rim], skin: Skin::Raw(Style { fill: with(ink, alpha), border: [0.0; 4], top: [0.0; 4], bottom: [0.0; 4], shadow: [0.0; 4], label: [0.0; 4], shadow_y: 0.0, shadow_blur: 0.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }), radius: ROUND + rim, opacity: 1.0, ..base.clone() }); }
             if frost < 1.0 { v.push(Node { key: 1, rect: card, skin: Skin::Raw(body), ..pane.clone() }); }
             if frost > 0.0 { v.push(Node { key: 1, rect: card, skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), radius: ROUND, opacity: frost, ..base.clone() }); }
             v.extend(texts); if all { self.points(&p, &pane, with(veil, a), &v); } if p.emphasis == emph::LIST && p.view < 2 { v.extend(self.chips.borrow().iter().cloned()); }
@@ -343,7 +344,7 @@ impl Ui {
         let font = if i18n::latin(&p.lang) { base.font } else { Font::Segoe }; let plain = i18n::whole(&p.lang);
         for (i, name) in emph::STYLES.iter().enumerate().take(count) {
             let (k, on) = (i as u8, style == i as u8); let r = [x + 9.0 + (w + 7.0) * (i % cols) as f32, y + 9.0 + (h + 6.0) * (i / cols) as f32, w, h];
-            v.push(Node { act: Some(Act::Emph(k)), label: if on || plain || k == emph::NONE { name.to_string() } else { String::new() }, px: 13.0, ..glass(162 + i as u16, r, if on { Pane::Chosen } else { Pane::Tile }, 12.0) });
+            v.push(Node { act: Some(Act::Emph(k)), label: if on || plain || k == emph::NONE { name.to_string() } else { String::new() }, px: 13.0, ..glass(162 + i as u16, r, if on { Pane::Chosen } else { Pane::Off }, 12.0) });
             if !all || on || plain || k == emph::NONE { continue; } let name = i18n::tr(&p.lang, name);
             let mut paint = emph::paint(k, &emph::ON_DARK, ground, 400, false); paint.strong = 700; paint.mark_halo = [0.0; 2]; let kind = if matches!(k, emph::PEN | emph::SHIFT) { rich::NAME } else { rich::NUMBER };
             let spans = match k { emph::SPOT | emph::FOLLOW => { let (a, b) = name.split_once(' ').unwrap_or((&name, "")); paint.marks = [[white; 2]; 2]; paint.ink = [176.0, 178.0, 184.0]; paint.weight = 600; vec![(a.into(), kind), (format!(" {b}"), rich::PLAIN)] } emph::SKIM => vec![(name.to_string(), rich::PLAIN)], _ => vec![(name.to_string(), kind)] };
@@ -351,7 +352,7 @@ impl Ui {
             let t = Rich { w: (w * d * 1.4) as u32, h: (h * d) as u32, ..t }; v.push(Node { key: 174, rect: [r[0] - w * 0.2, r[1] - if font == Font::BeVietnam { 1.0 } else { 0.0 }, w * 1.4, r[3]], pic: Some(Pic::Text(t, 1.0)), ..base.clone() });
         }
         let (x0, z) = (x + 9.0 + (w + 7.0) * (cols - 1) as f32, (w - 10.0) / 3.0);
-        for (i, t) in ["Số", "Tên", "Ý"].into_iter().enumerate() { v.push(Node { label: t.into(), px: 12.5, act: Some(Act::Stress(i as u8)), ..glass(171 + i as u16, [x0 + (z + 5.0) * i as f32, y + 55.0, z, h], if stress[i] { Pane::Chosen } else { Pane::Tile }, 12.0) }); }
+        for (i, t) in ["Số", "Tên", "Ý"].into_iter().enumerate() { v.push(Node { label: t.into(), px: 12.5, act: Some(Act::Stress(i as u8)), ..glass(171 + i as u16, [x0 + (z + 5.0) * i as f32, y + 55.0, z, h], if stress[i] { Pane::Chosen } else { Pane::Off }, 12.0) }); }
     }
 
     /// Hands the paragraphs in the glass to the voice, from the top, each as soon as it is translated. When the page is scrolled it goes on with what is new.
