@@ -1,0 +1,138 @@
+   Compiling glass-tokens v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/glass-tokens)
+   Compiling audio-capture v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/audio-capture)
+   Compiling config v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/config)
+   Compiling overlay v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/overlay)
+   Compiling mixer v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/mixer)
+   Compiling tts v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/tts)
+   Compiling lens v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/lens)
+   Compiling app v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/app)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.75s
+     Running unittests src/main.rs (target/aarch64-apple-darwin/debug/build/app/c985ebfde925e203/out/glosslens-c985ebfde925e203)
+
+running 16 tests
+test emph::tests::choices_and_ideas ... ok
+test emph::tests::a_clause_has_two_marks_at_most ... ok
+test emph::tests::numbers_and_names_of_an_article ... ok
+test i18n::tests::every_line_is_complete_and_written_once ... ok
+test emph::tests::colours_are_readable_or_outlined ... ok
+test i18n::tests::no_word_of_the_window_is_forgotten ... ok
+test read::tests::a_run_of_colours_goes_on_under_the_letters ... ok
+test read::tests::misread_vietnamese_is_left_alone ... ok
+test read::tests::letters_vanish_under_the_colour_of_the_page ... ok
+test state::tests::long_cues_stay_longer_and_a_backlog_speeds_up ... ok
+test sys::os::tests::a_plain_voice_is_chosen ... ok
+test ui::tests::knob_turns_and_never_jumps_across_the_gap ... ok
+test ui::tests::tone_moves ... ok
+test ui::tests::white_text_reads_over_a_white_page ... ok
+test read::tests::a_bullet_in_front_is_seen_and_a_line_is_not ... ok
+test speak::tests::english_reply_becomes_sound_and_missing_voice_is_explained ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.78s
+
+     Running unittests src/lib.rs (target/aarch64-apple-darwin/debug/build/audio-capture/2fde6c1e6125d537/out/audio_capture-2fde6c1e6125d537)
+
+running 2 tests
+test tests::rate_change_keeps_the_tone_across_blocks ... ok
+test tests::decimator_keeps_speech_and_blocks_aliases ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src/lib.rs (target/aarch64-apple-darwin/debug/build/config/1e1e7f9d55d614ff/out/config-1e1e7f9d55d614ff)
+
+running 4 tests
+test tests::default_voice_is_southern_and_both_genders_are_offered ... ok
+test tests::real_mute_and_typos_are_rejected ... ok
+test tests::shipped_file_is_valid ... ok
+test prefs::tests::round_trip_and_damage ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/aarch64-apple-darwin/debug/build/glass-tokens/01a8b23c87a5e10f/out/glass_tokens-01a8b23c87a5e10f)
+
+running 1 test
+test tests::shipped_tokens_load ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/aarch64-apple-darwin/debug/build/mixer/f4b66964d6d10c2b/out/mixer-f4b66964d6d10c2b)
+
+running 4 tests
+test tests::ramp_reaches_target_and_stays ... ok
+test tests::inverse_gain_is_transparent_down_to_minus_60_db ... ok
+test tests::unducked_newcomer_is_limited ... ok
+test tests::tempo_shortens_but_keeps_pitch ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests src/lib.rs (target/aarch64-apple-darwin/debug/build/overlay/54065b3860d5ab64/out/overlay-54065b3860d5ab64)
+
+running 14 tests
+test button::tests::disabled_keeps_outline_but_loses_depth ... ok
+test button::tests::pressed_face_sinks_onto_a_fixed_base ... ok
+test button::tests::primary_label_is_readable_on_a_light_backdrop ... ok
+test button::tests::press_shrinks_unless_motion_is_reduced ... ok
+test button::tests::transition_starts_and_ends_on_the_exact_styles ... ok
+test rich::tests::long_text_shrinks_to_its_room_and_no_further_than_allowed ... ok
+test rich::tests::subtitles_keep_breaks_that_fit ... ok
+test text::tests::empty_label_is_blank ... ok
+test rich::tests::marks_take_their_colours_and_punctuation_stays_with_its_word ... ok
+test text::tests::layout_follows_the_card ... ok
+test text::tests::long_vietnamese_text_renders_inside_the_card ... ok
+test text::tests::never_splits_a_word ... ok
+test text::tests::every_font_loads_and_draws_vietnamese ... ok
+test rich::tests::styles_change_the_picture_and_the_key ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running unittests src/bin/button-sheet.rs (target/aarch64-apple-darwin/debug/build/overlay/dbb4ef57b904eb4f/out/button_sheet-dbb4ef57b904eb4f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/aarch64-apple-darwin/debug/build/tts/2aecba5ed6bcc763/out/tts-2aecba5ed6bcc763)
+
+running 4 tests
+test tests::fresh_sentence_is_normal_speed ... ok
+test tests::everyone_keeps_a_voice_of_their_own_gender ... ok
+test tests::late_or_backlogged_sentence_speeds_up_within_limit ... ok
+test tests::too_old_drops_audio_only ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests audio_capture
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests config
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests glass_tokens
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mixer
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests overlay
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tts
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

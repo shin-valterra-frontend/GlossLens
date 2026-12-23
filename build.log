@@ -1,0 +1,11 @@
+   Compiling audio-capture v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/audio-capture)
+   Compiling glass-tokens v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/glass-tokens)
+   Compiling config v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/config)
+   Compiling mixer v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/mixer)
+   Compiling overlay v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/overlay)
+   Compiling tts v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/tts)
+   Compiling lens v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/lens)
+   Compiling app v0.1.0 (/Users/runner/work/GlossLens/GlossLens/crates/app)
+    Finished `release` profile [optimized] target(s) in 15.02s
+/Users/runner/work/GlossLens/GlossLens/GlossLens.app: replacing existing signature
+/Users/runner/work/GlossLens/GlossLens/GlossLens.app

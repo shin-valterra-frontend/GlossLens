@@ -1,0 +1,40 @@
+[36mGLOSSLENS - cài đặt cho Mac[0m
+Máy có 7 GB bộ nhớ. App cần khoảng 16 GB, ít hơn thì dịch sẽ chậm.
+
+[36m[1/6] Python 3.12[0m
+
+
+[36m[2/6] Thư viện nghe và đọc[0m
+
+[36m[3/6] Model nghe (Whisper) và giọng đọc (VieNeu)[0m
+   ggerganov/whisper.cpp
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+   pnnbao-ump/VieNeu-TTS-v3-Turbo
+
+   OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX
+
+   onnx-community/Nemotron-3-Diarization-ONNX
+
+[36m[4/6] Ollama, trình chạy model dịch[0m
+
+
+[36m[5/6] Model dịch gemma3:1b (6,6 GB)[0m
+[?2026h[?25l[1Gpulling manifest ⠋ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest ⠙ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest ⠹ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest ⠸ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest ⠼ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest ⠴ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest ⠦ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest ⠧ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest ⠇ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest ⠏ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest ⠋ [K[?25h[?2026l[?2026h[?25l[1Gpulling manifest [K
+verifying sha256 digest ⠋ [K[?25h[?2026l[?2026h[?25l[A[A[A[1Gpulling manifest [K
+verifying sha256 digest ⠙ [K[?25h[?2026l[?2026h[?25l[A[A[A[1Gpulling manifest [K
+verifying sha256 digest ⠹ [K[?25h[?2026l[?2026h[?25l[A[A[A[1Gpulling manifest [K
+verifying sha256 digest ⠸ [K[?25h[?2026l[?2026h[?25l[A[A[A[1Gpulling manifest [K
+verifying sha256 digest ⠼ [K[?25h[?2026l[?2026h[?25l[A[A[A[1Gpulling manifest [K
+verifying sha256 digest ⠴ [K[?25h[?2026l[?2026h[?25l[A[A[A[1Gpulling manifest [K
+verifying sha256 digest ⠦ [K[?25h[?2026l[?2026h[?25l[A[A[A[1Gpulling manifest [K
+verifying sha256 digest ⠧ [K[?25h[?2026l[?2026h[?25l[A[A[A[1Gpulling manifest [K
+verifying sha256 digest ⠇ [K[?25h[?2026l[?2026h[?25l[A[A[A[1Gpulling manifest [K
+verifying sha256 digest ⠏ [K[?25h[?2026l[?2026h[?25l[A[A[A[1Gpulling manifest [K
+verifying sha256 digest [K
+writing manifest [K
+success [K[?25h[?2026l
+
+[36m[6/6] Chạy thử (1 đến 3 phút, chỉ lần này)[0m
+
+[32mXong. GlossLens nằm trong thư mục Ứng dụng của bạn (~/Applications).[0m
+Lần đầu mở, macOS hỏi quyền Ghi màn hình: hãy bật cho GlossLens, rồi mở lại app. App cần quyền này để nghe tiếng của máy và để vẽ kính.

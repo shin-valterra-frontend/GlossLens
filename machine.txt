@@ -1,0 +1,6 @@
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+Apple M1 (Virtual)
+7516192768
+rustc 1.100.1 (20ddd0171 2026-11-25)

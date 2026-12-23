@@ -1,0 +1,11 @@
+models: {'asr': None, 'device': 'mac', 'mt': 'gemma3:1b'}
+speakers: this computer is too slow, switched off
+ready after 46.1 s
+ 25.58 partial   Good evening.
+122.75 final +97.31s en Good evening. The company said its new factory will open next spring and employ about 2,000 people from the area. He never called back. We waited all evening anyway, because nobody wanted to be the first to leave.明日の会議は午後3時からです。資料を忘れないでください。今天的天気很好。我們一起去公園散步吧。
+143.58 vi +118.14s vi Добрый вечер. Компания объявила, что ее новая фабрика откроется весной и наняла около 2000 человек из этого района. Она никогда не позвонила. Мы все вечер дождались, потому что никто не хотел быть первыми, чтобы уйти. Сегодня хорошая погода. Давайте вместе пойдем в парк прогуляться.
+ggml_metal_free: deallocating
+speech worker ended with 0
+voice ready after 3.8 s
+voice: first sound 0.38 s, 3.1 s of speech made in 1.9 s, level 0.117
+voice worker ended with 0
