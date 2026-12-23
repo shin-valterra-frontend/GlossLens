@@ -1,6 +1,7 @@
 //! GlossLens: live Vietnamese subtitles and voice for anything the PC plays, or for a microphone.
 #![windows_subsystem = "windows"]
 mod emph;
+mod i18n;
 mod listen;
 mod mode;
 mod read;

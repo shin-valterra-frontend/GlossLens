@@ -5,7 +5,7 @@ u = c.windll.user32; u.SetProcessDPIAware(); u.FindWindowW.restype = w.HWND; u.P
 R = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); O = os.path.abspath(sys.argv[1]); os.makedirs(O, exist_ok=True); P = f"{R}/data/user_prefs.toml"; M = f"{O}/mouse.txt"; L = f"{R}/data/app.log"
 keep = open(P, encoding="utf-8").read() if os.path.exists(P) else ""; open(P, "w").write('voice = "Adam"\n'); open(M, "w").write("5 5 0")
 UI = "glosslens.exe" in subprocess.run(["tasklist"], capture_output=True, text=True).stdout; print("window only, the app is in use" if UI else "with voice")
-p = subprocess.Popen([f"{R}/target/release/glosslens.exe"], env=dict(os.environ, KD_MOUSE=M, KD_EXIT="100", KD_OUT="CABLE Input", KD_DUCK_PID=str(os.getpid()), **({"KD_UI_ONLY": "1"} if UI else {})))
+p = subprocess.Popen([f"{R}/target/release/glosslens.exe"], env=dict(os.environ, KD_MOUSE=M, KD_EXIT="105", KD_OUT="CABLE Input", KD_DUCK_PID=str(os.getpid()), **({"KD_UI_ONLY": "1"} if UI else {})))
 rd = lambda: open(L, encoding="utf-8").read() if os.path.exists(L) else ""; time.sleep(1); t = time.time()
 while ("window ready" if UI else "voice ready") not in rd() and time.time() - t < 30: time.sleep(.2)
 found = []
@@ -55,8 +55,8 @@ turn("keep", 25, 70); v = None if UI else vol(); check(f"original sound kept by 
 if not UI: time.sleep(2); a = vol(); check(f"other sound follows the knob at once {v:.2f}, then comes back {a:.2f}", abs(v - .70) < .03 and a > .99)
 if True: click(490, 277); time.sleep(.6); check("Tự động goes back to the automatic level", pref("keep") is None)
 turn("loud", 100, 40); check(f"voice turned down {pref('loud')}", pref("loud") in ("39", "40", "41")); click(202, 277); time.sleep(.6); check("Đặt lại puts it back", pref("loud") == "100")
-click(161, 377); click(570, 348); time.sleep(.6); check("fonts page: Montserrat", pref("font") == '"montserrat"'); click(161, 417); click(412, 344); time.sleep(.6); check(f"colours page: {pref('look')}", pref("look") == '"violet"')
-click(450, 412); time.sleep(.6); check(f"reply language {pref('reply')}", pref("reply") == '"en"'); click(161, 338); time.sleep(.7)
+click(161, 362); click(570, 348); time.sleep(.6); check("fonts page: Montserrat", pref("font") == '"montserrat"'); click(161, 392); click(570, 348); time.sleep(.6); check(f"colours page: {pref('look')}", pref("look") == '"violet"')
+click(161, 422); click(440, 422); click(410, 333); time.sleep(.6); check(f"reply language {pref('reply')}", pref("reply") == '"en"'); check("buttons in English", pref("lang") == '"en"'); click(300, 333); check("and back in Vietnamese", last("lang=") == "vi"); click(161, 332); time.sleep(.7)
 click(*HIDE); check("Ẩn nút hides everything but the card", last("hidden=") == "true"); time.sleep(1.2); click(*DOTS); check("the bars bring it back", last("hidden=") == "false")
 def moved(): q = w.RECT(); u.GetWindowRect(h, c.byref(q)); r.left, r.top = q.left, q.top
 click(*OPT); click(293, 347); time.sleep(.7); check("Tự khớp switches one voice for everybody on", pref("match_voices") == "false"); click(293, 347); click(*OPT)

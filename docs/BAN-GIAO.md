@@ -52,6 +52,8 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 ## Chưa chốt
 
 **Việc còn lại, đã rõ cách làm**
+- Ngôn ngữ giao diện (`crates/app/src/i18n.rs`) là bản dịch máy, nên nhờ người bản ngữ xem trước khi quảng bá ở nước ngoài.
+- `bin/glosslens.exe` chưa có giao diện mới: chạy `bash tools/build_public.sh` khi gộp vào `main`.
 - Đang đọc trên Mac: dùng Vision của Apple để nhận chữ (`crates/lens/src/mac.rs` còn trống). Bộ nhận chữ của Windows chỉ có tiếng Anh trên máy phát triển.
 - Hạ tiếng gốc trên Mac, xem phần process tap ở trên.
 - Sau khi chạy ổn trên MacBook thật, làm bản dựng sẵn cho Mac: chép `GlossLens-mac.zip` từ nhánh kết quả vào `bin/`, rồi README mới công bố lệnh cài cho Mac.

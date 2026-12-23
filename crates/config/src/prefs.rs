@@ -5,6 +5,8 @@ use std::path::Path;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
+    /// Language of the buttons and messages. What is translated and read out stays Vietnamese.
+    pub lang: String,
     pub look: String, pub font: String, pub voice: String,
     /// Every speaker gets a voice of their own gender; the chosen voice goes to the first one it fits.
     pub match_voices: bool,
@@ -30,7 +32,7 @@ pub struct Prefs {
     pub card: Option<(i32, i32)>,
 }
 impl Default for Prefs { fn default() -> Self {
-    Self { look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, snap: true, skip_menus: true, emphasis: 0, stress: [true, true, false], strip: true, card: None } } }
+    Self { lang: "vi".into(), look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, snap: true, skip_menus: true, emphasis: 0, stress: [true, true, false], strip: true, card: None } } }
 
 pub const SIZE_MIN: (f32, f32) = (280.0, 56.0);
 pub const SIZE_MAX: (f32, f32) = (1380.0, 300.0);

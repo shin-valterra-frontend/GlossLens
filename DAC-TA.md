@@ -250,7 +250,7 @@ Các điểm còn lại chưa xác minh:
 **Đang đọc** (chỉ Windows).
 - `crates/lens` đọc chữ bằng bộ nhận chữ của Windows, gom dòng thành khối, phân loại tiêu đề, đoạn, danh sách, ô bảng, chú thích, và chờ kính đứng yên 250 ms.
 - `workers/lens.py` dịch từng khối và kiểm tra không mất số liệu. Bản dịch được nhớ theo nội dung, cuộn lại là hiện ngay.
-- Ba kiểu hiện: Đè dịch, Song ngữ, Gốc. Tạm dừng, Đọc to, Trọn đoạn (lấy hết đoạn văn chạy quá mép kính), Bỏ menu.
+- Ba kiểu hiện: Đè dịch, Song ngữ, Gốc. Tạm dừng, Đọc, Trọn đoạn (lấy hết đoạn văn chạy quá mép kính), Bỏ menu.
 - Giới hạn: Windows chỉ đọc được ngôn ngữ đã cài trong Cài đặt và không có tiếng Việt, nên chưa dịch được chiều Việt sang tiếng khác. Chữ Việt bị đọc sai thì app bỏ qua.
 
 **Số đo** ở `m0/KET-QUA-TOC-DO.md`, cách thử ở `docs/THU-NHANH.md`.
@@ -273,3 +273,7 @@ Các điểm còn lại chưa xác minh:
   - Đèn rọi: thân bài dịu đi, từ quan trọng nổi. Chuyển sắc: màu chuyển dần trong từ. Phát sáng: quầng sáng cùng màu. Đọc lướt: đậm nửa đầu mỗi tiếng. Theo chuột: đoạn dưới con trỏ rõ, phần khác dịu. Dải ý chính: gom tối đa 5 cụm thành một dải ở đáy kính, bấm vào cụm thì từ đó nhún trong bài.
   - Chữ dịu vẫn phải từ 4,5:1 so với nền.
   - Ba nút Số, Tên, Ý bật tắt riêng số liệu, tên riêng, ý chính; ý chính mặc định tắt.
+
+**Nút Đọc** (23/12/2026). Ở Đang đọc, nút này đọc thành tiếng các đoạn đang nằm trong kính, từ trên xuống, mỗi đoạn ngay khi dịch xong. Cuộn trang thì đọc tiếp phần mới. Bấm lần nữa để dừng, hết trang thì tự dừng. Ô bảng không đọc.
+
+**Ngôn ngữ giao diện** (23/12/2026). Nút và thông báo có 11 thứ tiếng: Việt (mặc định), Anh, Trung, Hindi, Tây Ban Nha, Ả Rập, Pháp, Bồ Đào Nha, Nga, Nhật, Hàn. Đổi ở Tùy chọn, trang Ngôn ngữ, có hiệu lực ngay và được nhớ. Bảng chữ ở `crates/app/src/i18n.rs`; mã vẫn viết bằng tiếng Việt, bài kiểm tra báo lỗi nếu quên dịch một chữ. Nội dung dịch và giọng đọc vẫn là tiếng Việt. Chưa làm: hướng phải sang trái cho tiếng Ả Rập, thông báo lỗi chi tiết của Windows khi thiếu giọng.

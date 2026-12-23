@@ -69,7 +69,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play) -> std::io::Result<
                 }
             }
         } }
-        if now.is_none() && queue.is_empty() && play.lock().unwrap().is_empty() && !s.speaking.load(Relaxed) { if s.sampling.swap(false, Relaxed) { s.edit(|_| {}); } }
+        if now.is_none() && queue.is_empty() && play.lock().unwrap().is_empty() && !s.speaking.load(Relaxed) && s.asked_at.lock().unwrap().is_none_or(|t| t.elapsed() > Duration::from_millis(400)) { if s.sampling.swap(false, Relaxed) { s.edit(|_| {}); } }
         match frx.recv_timeout(Duration::from_millis(15)) {
             Ok((_, -1, _)) => { ready = true; s.log("voice ready"); }
             Ok((id, n, a)) => if let Some((x, t, heard)) = now.as_mut().filter(|x| x.0.id as u32 == id) {

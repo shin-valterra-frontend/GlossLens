@@ -72,7 +72,11 @@ pub fn label(font: Font, text: &str, w: u32, h: u32, px: f32, weight: i32, shado
             let t = if k + 1 == max && lines.len() > max { format!("{l}…") } else { l.clone() };
             c.draw(&t, top + step * k as i32, top + step * (k as i32 + 1), false, left.then_some((size * side / 2.0) as i32));
         }
-    } else { c.draw(text, 0, h as i32, true, left.then_some(0)); }
+    } else {
+        // A word that is longer in another language gets smaller before it is cut.
+        let mut size = px; while c.wide(text) > w as f32 * 0.94 && size > px * 0.62 { size -= px * 0.04; c.set_size(size); }
+        c.draw(text, 0, h as i32, true, left.then_some(0));
+    }
     let m = c.finish();
     let (sg, oy) = ((shadow_blur / 2.0).max(0.01), shadow_y.round() as i32);
     let g: Vec<f32> = (-4..=4).map(|i| (-(i * i) as f32 / (2.0 * sg * sg)).exp()).collect();

@@ -72,6 +72,7 @@ Lệnh này tải khoảng 14 GB (Python, thư viện, model nghe, model dịch,
 | Chuyển giữa tiếng máy tính và micro | nút **Máy tính/Micro**, hoặc `Ctrl+Alt+S` |
 | Chỉ phụ đề / có giọng đọc / tắt tiếng gốc | `Ctrl+Alt+1` / `2` / `3` |
 | Đổi giữa Đang nghe và Đang đọc (dịch chữ nằm dưới kính) | Nút **Đang nghe**, hoặc `Ctrl+Alt+R` |
+| Đổi ngôn ngữ của nút và thông báo (11 thứ tiếng) | **Tùy chọn**, trang **Ngôn ngữ** |
 | Đổi giọng, phông chữ, màu, độ to và độ trong của nền | **Tùy chọn**, xoay núm hoặc lăn chuột trên núm |
 | Di chuyển, đổi kích thước | kéo khung; kéo cạnh hoặc góc; lăn chuột |
 
