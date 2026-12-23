@@ -338,12 +338,12 @@ impl Ui {
         let font = if i18n::latin(&p.lang) { base.font } else { Font::Segoe }; let plain = i18n::whole(&p.lang);
         for (i, name) in emph::STYLES.iter().enumerate() {
             let (k, on) = (i as u8, p.emphasis == i as u8); let r = [x + 9.0 + (w + 7.0) * (i % 5) as f32, y + 9.0 + (h + 6.0) * (i / 5) as f32, w, h];
-            v.push(Node { act: Some(Act::Emph(k)), label: if on || plain || k == emph::NONE { name.to_string() } else { String::new() }, px: 13.5, ..glass(162 + i as u16, r, if on { Pane::Chosen } else { Pane::Tile }, 12.0) });
+            v.push(Node { act: Some(Act::Emph(k)), label: if on || plain || k == emph::NONE { name.to_string() } else { String::new() }, px: 13.0, ..glass(162 + i as u16, r, if on { Pane::Chosen } else { Pane::Tile }, 12.0) });
             if !all || on || plain || k == emph::NONE { continue; } let name = i18n::tr(&p.lang, name);
             let mut paint = emph::paint(k, &emph::ON_DARK, ground, 400, false); paint.strong = 700; paint.mark_halo = [0.0; 2]; let kind = if matches!(k, emph::PEN | emph::SHIFT) { rich::NAME } else { rich::NUMBER };
             let spans = match k { emph::SPOT | emph::FOLLOW => { let (a, b) = name.split_once(' ').unwrap_or((&name, "")); paint.marks = [[white; 2]; 2]; paint.ink = [176.0, 178.0, 184.0]; paint.weight = 600; vec![(a.into(), kind), (format!(" {b}"), rich::PLAIN)] } emph::SKIM => vec![(name.to_string(), rich::PLAIN)], _ => vec![(name.to_string(), kind)] };
-            let mut t = Rich { spans, font, px: 13.5 * d, w: 9999, h: 0, line: 1.35, centre: true, paint, lift: None }; let long = t.wide(); t.px *= (w * 0.9 * d / long.max(1.0)).min(1.0);
-            let t = Rich { w: (w * d * 1.4) as u32, h: (h * d) as u32, ..t }; v.push(Node { key: 174, rect: [r[0] - w * 0.2, r[1], w * 1.4, r[3]], pic: Some(Pic::Text(t, 1.0)), ..base.clone() });
+            let mut t = Rich { spans, font, px: 13.0 * d, w: 9999, h: 0, line: 1.35, centre: true, paint, lift: None }; let long = t.wide(); t.px *= (w * 0.9 * d / long.max(1.0)).min(1.0);
+            let t = Rich { w: (w * d * 1.4) as u32, h: (h * d) as u32, ..t }; v.push(Node { key: 174, rect: [r[0] - w * 0.2, r[1] - if font == Font::BeVietnam { 1.0 } else { 0.0 }, w * 1.4, r[3]], pic: Some(Pic::Text(t, 1.0)), ..base.clone() });
         }
         let (x0, z) = (x + 9.0 + (w + 7.0) * 4.0, (w - 10.0) / 3.0);
         for (i, t) in ["Số", "Tên", "Ý"].into_iter().enumerate() { v.push(Node { label: t.into(), px: 12.5, act: Some(Act::Stress(i as u8)), ..glass(171 + i as u16, [x0 + (z + 5.0) * i as f32, y + 55.0, z, h], if p.stress[i] { Pane::Chosen } else { Pane::Tile }, 12.0) }); }
