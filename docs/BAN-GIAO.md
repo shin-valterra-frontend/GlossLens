@@ -57,7 +57,8 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 - Đang đọc trên Mac: dùng Vision của Apple để nhận chữ (`crates/lens/src/mac.rs` còn trống). Bộ nhận chữ của Windows chỉ có tiếng Anh trên máy phát triển.
 - Hạ tiếng gốc trên Mac, xem phần process tap ở trên.
 - Sau khi chạy ổn trên MacBook thật, làm bản dựng sẵn cho Mac: chép `GlossLens-mac.zip` từ nhánh kết quả vào `bin/`, rồi README mới công bố lệnh cài cho Mac.
-- README, phim demo chưa nói tới dịch từng vế, đa giọng và Đang đọc.
+- Trang giới thiệu đã viết lại theo skill `github-trinh-bay-ma-nguon`. Việc còn thiếu nằm ở [CHECKLIST-RELEASE.md](CHECKLIST-RELEASE.md) và [CHECKLIST-MEDIA.md](CHECKLIST-MEDIA.md): vài ô chủ repo điền trên GitHub, phim 60 giây, các số chưa đo.
+- Chữ "I" trong câu tiếng Anh bị nhấn màu như tên riêng (`crates/app/src/emph.rs`).
 - `install.ps1` đã đổi theo các model mới nhưng chưa thử lại trên một máy sạch.
 
 **Chưa đo được bao giờ**

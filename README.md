@@ -1,148 +1,198 @@
-<div align="center">
+<p align="right"><b>English</b> · <a href="README.vi.md">Tiếng Việt</a></p>
 
-# GlossLens
+<h1 align="center"><img src="assets/glosslens.png" alt="GlossLens logo" width="88"><br>GlossLens</h1>
+<p align="center"><b>Hear any language on your PC. Read and listen in Vietnamese, seconds later.</b></p>
+<p align="center"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"> <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-0078D4"> <img alt="Runs locally" src="https://img.shields.io/badge/runs-100%25%20locally-2ea44f"> <img alt="Interface in 11 languages" src="https://img.shields.io/badge/interface-11%20languages-8250df"></p>
+<p align="center"><img src="docs/hero.gif" width="860" alt="An English narrator talks over a film; Vietnamese subtitles appear on a clear glass card at the bottom of the screen"></p>
+<p align="center"><a href="#quick-start"><b>Install with one command</b></a> · <a href="#see-it-in-motion"><b>Watch the 22-second demo</b></a> · <a href="#build-from-source"><b>Build from source</b></a></p>
 
-**Bật lên là hiểu. Video, họp, livestream tiếng nước ngoài có ngay phụ đề và giọng đọc tiếng Việt.**
+> **For Vietnamese speakers who watch foreign videos, streams and meetings.** GlossLens listens to the sound your PC plays, so it works with any app, even when there are no subtitles to turn on.
 
-<sub><i>gloss</i>: lời chú dịch ghi bên cạnh nguyên bản, và cũng là độ bóng của mặt kính. <i>lens</i>: thấu kính.</sub>
+<details><summary>Also useful if you</summary>
 
-Chạy hoàn toàn trên máy bạn · Không tài khoản · Miễn phí, mã nguồn mở
+- **read foreign articles:** put the glass over a page and the Vietnamese replaces the original text where it stood.
+- **talk with foreigners:** speak Vietnamese into a microphone and the app says it in the other language.
+- **are busy with your hands:** let one of 12 Vietnamese voices read, while the original sound steps back.
+</details>
 
-[Cài bằng một lệnh](#cài-bằng-một-lệnh) · [Cách dùng](#dùng) · [Câu hỏi thường gặp](#câu-hỏi-thường-gặp) · [English](#english)
+## Why GlossLens
 
-<img src="docs/demo.gif" width="860" alt="Phim ngắn: phụ đề tiếng Việt hiện trên video, giọng Việt đọc và tiếng gốc nhỏ lại, đổi nền tối sang sáng, nói tiếng Việt qua micro và app đáp bằng tiếng Anh">
+| | GlossLens | [Windows Live Captions](https://support.microsoft.com/accessibility/windows/use-live-captions-to-better-understand-audio) | [LiveCaptions Translator](https://github.com/SakiRinn/LiveCaptions-Translator) |
+|---|---|---|---|
+| Translates into Vietnamese | Yes | No, only English and Simplified Chinese | Depends on the translation service you pick |
+| Reads the translation aloud | Yes, one voice per speaker | Not listed | Not listed |
+| Lowers the original sound while reading | Yes | Not listed | Not listed |
+| Translates text on the screen | Yes | Not listed | Not listed |
+| Where it translates | On your PC | On your PC | Online services, or a model you host yourself |
+| What it needs | NVIDIA graphics card, about 14 GB of downloads | A Copilot+ PC for translation | Any PC with Windows Live Captions; much lighter |
 
-</div>
+<sub>From each product's own pages, checked in December 2026. "Not listed" means the page linked above does not mention it.</sub>
 
-## Bạn có gặp cảnh này không?
+### Before and after
 
-- Video hướng dẫn hay nhất lại bằng tiếng Anh, mà phụ đề tự dịch thì dính chùm, đọc không kịp.
-- Đang làm việc khác nên không nhìn màn hình được, chỉ muốn **nghe** tiếng Việt.
-- Livestream, cuộc họp, trò chơi: chẳng có phụ đề nào để bật.
-- Không muốn gửi cuộc họp của mình lên máy chủ của ai.
+| Before | After |
+|---|---|
+| <img src="docs/nghe-truoc.png" alt="A film with an English narrator and no subtitles"> | <img src="docs/nghe-sau.png" alt="The same film with two lines of Vietnamese subtitles on clear glass"> |
+| <img src="docs/doc-truoc.png" alt="An English article about electric cars under the glass, in its original text"> | <img src="docs/doc-sau.png" alt="The same article in Vietnamese in the same places, with figures and names in bold colour"> |
 
-GlossLens nghe thẳng tiếng máy tính đang phát, nên **app nào phát ra tiếng là dịch được**, không cần tiện ích trình duyệt.
+## See it in motion
 
-## Làm được gì
+<p align="center"><img src="docs/demo.en.gif" width="860" alt="Demo film: Vietnamese subtitles over a film, a Vietnamese voice while the original gets quieter, a knob that turns the background from dark to light, and a Vietnamese sentence answered in English"></p>
 
 <table>
-<tr><td width="50%"><img src="docs/phu-de.png" alt="Phụ đề tiếng Việt trên khung kính trong suốt"></td><td>
-
-### Phụ đề đọc là hiểu
-Mỗi dòng là một ý trọn vẹn, tối đa hai dòng một lần. Khung trong như kính, kéo đi đâu cũng được, kéo cạnh để đổi kích thước, chữ tự vừa khung.
-</td></tr>
-<tr><td><img src="docs/giong-doc.png" alt="Tiếng gốc nhỏ lại khi giọng Việt đọc"></td><td>
-
-### Nghe thay vì nhìn
-Mười hai giọng Việt, nam và nữ, đủ ba miền. Hai, ba người nói thì mỗi người một giọng đúng giới tính. Khi đọc, tiếng gốc tự nhỏ lại rồi trở về như cũ. Thấy còn to, xoay núm cho vừa tai. Bạn cứ làm việc khác.
-</td></tr>
-<tr><td><img src="docs/micro.png" alt="Nói tiếng Việt vào micro, app hiện và đọc tiếng Anh"></td><td>
-
-### Nói chuyện hai chiều
-Cắm micro vào: người kia nói tiếng Anh, bạn thấy tiếng Việt; bạn nói tiếng Việt, app đọc tiếng Anh ra loa.
-</td></tr>
-<tr><td><img src="docs/tuy-chon.png" alt="Bảng tùy chọn với ba núm xoay: giọng Việt, tiếng gốc, nền phụ đề; bên dưới là giọng đọc, phông chữ, màu"></td><td>
-
-### Đẹp theo ý bạn
-Sáu màu, sáu phông chữ đủ dấu tiếng Việt, một núm xoay từ tối đặc qua kính trong đến sáng đặc. Chữ luôn giữ độ tương phản dễ đọc.
-</td></tr>
+<tr><td width="50%"><img src="docs/giong-doc.en.png" alt="Two sound meters: the original gets quiet while the Vietnamese voice reads"></td><td><b>Listen instead of looking.</b> Twelve Vietnamese voices from the North, Centre and South. When two or three people talk, each one gets a voice of their own. Other apps get quieter while it reads and come back afterwards.</td></tr>
+<tr><td><img src="docs/dang-doc.gif" alt="An English article turning into Vietnamese, then shown with several ways to emphasise words"></td><td><b>Read a page in place.</b> Titles, paragraphs and tables keep their position. Nine ways to emphasise figures, names and key ideas, one click each.</td></tr>
+<tr><td><img src="docs/micro.en.png" alt="A Vietnamese sentence spoken into the microphone and its English translation on the glass"></td><td><b>Talk both ways.</b> They speak English, you see Vietnamese. You speak Vietnamese, the app says it in English.</td></tr>
+<tr><td><img src="docs/tuy-chon.en.png" alt="The options panel with three knobs for voice, original sound and background, and a choice of fonts"></td><td><b>Make it yours.</b> Six colours, six fonts, and one knob from solid dark through clear glass to solid light. The interface comes in 11 languages.</td></tr>
 </table>
 
-<sub>Hình và phim dựng từ giao diện thật của app trên cảnh nền vẽ sẵn, thời gian trong phim được rút ngắn.</sub>
+<sub>All pictures are drawn by the app itself over made-up scenery and a made-up article. Waiting times in the films are shortened.</sub>
 
-## Cài bằng một lệnh
+## How it works
 
-Mở PowerShell ở nơi bạn muốn đặt app rồi chạy:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/arch-dark.en.svg">
+  <img alt="Diagram: PC sound or a microphone goes to Whisper turbo and Nemotron 3, text under the glass goes to Windows OCR; Gemma 4 12B translates; the result is shown on the glass overlay and read by VieNeu-TTS v3" src="docs/arch-light.en.svg">
+</picture>
+
+## Measured speed
+
+**Computer:** RTX 5060 Ti 16 GB, Core i5-14400F, 32 GB of memory, Windows 11, driver 595.79. **Test:** one 49-second English conversation between three computer-made voices who never pause, played once through the real app. **Real human speech has not been measured yet.**
+
+| Mean wait after something is said | Whole sentences | Clause by clause (now) |
+|---|---|---|
+| Vietnamese text | 5.4 s | **2.6 s** |
+| Vietnamese voice | 6.4 s | **3.9 s** |
+| Left unread because it came too late | 5 of 11 sentences | **1 of 22 clauses** |
+
+Reading mode, sample article with 15 blocks: the title after 0.3 s, the full page after 5.2 s, once the model is loaded. Loading takes about 7 s the first time.
+
+Method, more figures and the commands to repeat them (in Vietnamese): [m0/KET-QUA-TOC-DO.md](m0/KET-QUA-TOC-DO.md), [m0/SO-SANH-MODEL.md](m0/SO-SANH-MODEL.md).
+
+## System requirements
+
+| Computer | Status | Translator |
+|---|---|---|
+| Windows 11, NVIDIA card with 11 GB of memory or more | Works; developed on 16 GB | Gemma 4 12B |
+| Windows 11, NVIDIA card under 11 GB | Chosen automatically; not tried on a real card of this size | Index-Translate 2B |
+| Mac with an Apple chip, macOS 14 or later | In testing, no installer offered yet | Gemma 4 E4B |
+| No NVIDIA card | Not supported | |
+
+You also need 22 GB of free disk space during setup, about 15 GB afterwards.
+
+## Quick start
+
+1. Open PowerShell in the folder where the app should live.
+2. Run:
+
+   ```powershell
+   git clone https://github.com/shin-valterra-frontend/GlossLens.git; .\GlossLens\install.cmd
+   ```
+
+3. Open **GlossLens** on the desktop and press **Bật dịch** (Start).
+
+The installer speaks Vietnamese; answer `y` to go on. The interface starts in Vietnamese too: open **Tùy chọn**, then **Ngôn ngữ**, to switch to English.
+
+What it downloads, all into the cloned folder, without touching any Python or Ollama you already have:
+
+| Part | Size | Source |
+|---|---|---|
+| Python and libraries | about 0.6 GB | NuGet, PyPI |
+| NVIDIA libraries | 1.2 GB | PyPI |
+| Speech and voice models | 2.4 GB | Hugging Face |
+| Ollama | 1.8 GB | GitHub |
+| Translator | 8 GB; a much smaller one is picked for cards under 11 GB | Ollama, Hugging Face |
+
+If it is interrupted, run `install.cmd` again: finished parts are kept. Your Windows folder stays clean; to uninstall, delete the `GlossLens` folder and the desktop shortcut. Ollama also leaves a small pair of keys in `.ollama` in your user folder.
+
+### First run and common problems
+
+| You see | What to do |
+|---|---|
+| The first start takes a while | The models are loading. Later starts are shorter. |
+| "Không thấy card NVIDIA" during setup | No NVIDIA card or driver was found. Update the driver, then run `install.cmd` again. |
+| Subtitles, but some sentences are not read aloud | The speaker is faster than the voice. Late ones are only shown, so that the delay does not pile up. |
+| Your screenshot does not show the glass | On purpose: the glass reads the picture behind it, so it hides itself from screenshots and screen sharing. |
+
+### Shortcuts
+
+| Keys | Action |
+|---|---|
+| `Ctrl+Alt+D` | Translation on or off |
+| `Ctrl+Alt+R` | Listening or reading |
+| `Ctrl+Alt+S` | PC sound or microphone |
+| `Ctrl+Alt+1` / `2` / `3` | Subtitles only / with voice / original sound off |
+
+Drag the card to move it, drag an edge to resize it, and use the mouse wheel on a knob for small steps.
+
+## Privacy, offline use and telemetry
+
+- **Nothing you hear or read leaves your PC.** The app does not record sound and does not write what was said to its log.
+- **No telemetry, no account.** The app's own code opens connections only to the translator on your computer, `127.0.0.1:11539`.
+- **Internet is needed only for setup.** Afterwards the models load from your disk in offline mode. We have not yet run a full test with the network unplugged. To check for yourself, disconnect after installing and use the app, or watch `glosslens.exe` in Windows Resource Monitor.
+
+## Known limitations
+
+- Tested mostly with English. Japanese, Chinese and Korean work, but their accuracy has not been measured.
+- **Reading mode has not been verified on real websites yet**, only on sample English pages made for testing. Scrolling a real page is the least tested part. Other languages need the matching Windows OCR language pack.
+- Telling men from women is done by pitch, so a very high male voice may get a female one.
+- Protected (DRM) video and several screens have not been tested.
+- To answer in Japanese, Chinese or Korean, the matching Windows voice must be installed.
+- Translations and transcripts can be wrong. Do not rely on them for medical, legal or safety decisions.
+
+## Ethics and consent
+
+- **The voices are synthetic.** They are the presets that ship with VieNeu-TTS. [Its authors state](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo) that the speakers agreed to this use. GlossLens does not clone voices.
+- **Other people's conversations:** tell the people in a meeting that you are using live translation, and follow the law where you are.
+- Do not use the voices to pretend to be a real person. The audio carries no watermark added by GlossLens, so say that it is computer-made if you share it.
+
+## License and model attribution
+
+The source code is under the [MIT license](LICENSE). Parts downloaded during setup keep their own:
+
+| Part | License | Commercial use |
+|---|---|---|
+| [faster-whisper-large-v3-turbo-ct2](https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2) | MIT | Yes |
+| [Gemma 4 12B](https://ollama.com/library/gemma4) | Apache 2.0 | Yes |
+| [Index-Translate 2B](https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF) | Apache 2.0 | Yes |
+| [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) | OpenMDW 1.1 | Read its license |
+| [VieNeu-TTS v3 Turbo](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo) © Pham Nguyen Ngoc Bao | Apache 2.0 | Yes |
+| [MOSS-Audio-Tokenizer-Nano](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX) | Apache 2.0 | Yes |
+| [Ollama](https://github.com/ollama/ollama) | MIT | Yes |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [pywhispercpp](https://github.com/absadiki/pywhispercpp) (Mac) | MIT | Yes |
+| cuBLAS, cuDNN | NVIDIA | Read its license |
+| Be Vietnam Pro, Montserrat, Barlow, Playfair Display, Cormorant Garamond | SIL OFL 1.1 | Yes |
+
+This table is a summary, not legal advice. The button design follows [Liquid Glass Button](https://liquidglassdesign.com/blog/liquid-glass-button).
+
+## FAQ
+
+**Is it free?** Yes, with no account and no paid plan.
+
+**Can it translate into languages other than Vietnamese?** Not yet. The 11 languages are for buttons and messages.
+
+**Can I teach it my own terms?** Yes. Add lines to `terminology/*.tsv`: the term, a tab, the translation.
+
+**Does it work with Zoom, YouTube and games?** It hears whatever the PC plays, so it does not depend on the app. DRM video has not been tested.
+
+**Will it run on AMD, Intel or no graphics card?** No. Speech recognition needs an NVIDIA card on Windows.
+
+## Build from source
+
+Install [Rust](https://rustup.rs), then:
 
 ```powershell
-git clone https://github.com/shin-valterra-frontend/GlossLens.git; .\GlossLens\install.cmd
+cargo test
+cargo build --release
+copy target\release\glosslens.exe bin\
 ```
 
-Lệnh này tải khoảng 14 GB (Python, thư viện, model nghe, model dịch, giọng đọc, Ollama) vào đúng thư mục vừa clone, không đụng tới Python hay Ollama bạn đã có. Bị ngắt thì chạy lại `install.cmd`, phần đã tải được giữ. Xong thì mở **GlossLens** trên màn hình.
+`crates/` holds the Rust app, `workers/` the Python processes that listen, translate and speak, `m0/` the tests and measuring tools. The full specification is in Vietnamese: [DAC-TA.md](DAC-TA.md).
 
-**Máy cần:** Windows 11, card NVIDIA có khoảng 12 GB bộ nhớ trở lên với driver mới, 22 GB ổ đĩa trống lúc cài.
+## Contribute
 
-**Mac chip Apple:** bản cho Mac đang được thử, sẽ có lệnh cài riêng.
+Reports from other computers and native speakers' corrections of the interface texts help most. Start with [CONTRIBUTING.md](CONTRIBUTING.md), [open an issue](https://github.com/shin-valterra-frontend/GlossLens/issues/new/choose), or see the [changelog](CHANGELOG.md).
 
-## Dùng
+**Next:** the Mac version, tests with real human speech, and measured accuracy for Japanese, Chinese and Korean.
 
-| Việc | Cách làm |
-|---|---|
-| Bật hoặc tắt dịch | nút **Bật dịch**, hoặc `Ctrl+Alt+D` |
-| Chuyển giữa tiếng máy tính và micro | nút **Máy tính/Micro**, hoặc `Ctrl+Alt+S` |
-| Chỉ phụ đề / có giọng đọc / tắt tiếng gốc | `Ctrl+Alt+1` / `2` / `3` |
-| Đổi giữa Đang nghe và Đang đọc (dịch chữ nằm dưới kính) | Nút **Đang nghe**, hoặc `Ctrl+Alt+R` |
-| Đổi ngôn ngữ của nút và thông báo (11 thứ tiếng) | **Tùy chọn**, trang **Ngôn ngữ** |
-| Đổi giọng, phông chữ, màu, độ to và độ trong của nền | **Tùy chọn**, xoay núm hoặc lăn chuột trên núm |
-| Di chuyển, đổi kích thước | kéo khung; kéo cạnh hoặc góc; lăn chuột |
-
-- Khi giọng Việt đọc, tiếng của các app khác tự nhỏ lại rồi trở về như cũ, kể cả khi app bị tắt đột ngột.
-- **Micro hai chiều:** người kia nói tiếng nước ngoài thì hiện tiếng Việt; bạn nói tiếng Việt thì app đọc bản dịch ra loa.
-- **Thuật ngữ:** thêm dòng vào `terminology/*.tsv` (từ gốc, tab, cách dịch). Thêm `_` trước tên file để tắt.
-
-## Câu hỏi thường gặp
-
-**Có chậm không?** Thường khoảng 1 đến 3 giây sau khi người nói dứt câu, đo trên RTX 5060 Ti 16 GB. Người nói nhanh liên tục thì một số câu chỉ hiện chữ, không đọc, để không bị trễ dồn.
-
-**Có cần mạng không?** Chỉ lúc cài. Sau đó mọi thứ chạy trên máy.
-
-**Máy yếu hơn có dùng được không?** Trên Windows bắt buộc có card NVIDIA. Card dưới 11 GB bộ nhớ được tự chọn model dịch nhỏ hơn (Index-Translate 2B) để vẫn kịp tiếng.
-
-**Dịch từ tiếng nào?** Đến nay chủ yếu được thử với tiếng Anh. Tiếng Nhật, Trung, Hàn chạy được nhưng chưa đo độ chính xác.
-
-**Sao chụp màn hình không thấy phụ đề?** Khung kính phải đọc hình phía sau nó, nên app tự ẩn khỏi ảnh chụp và chia sẻ màn hình.
-
-**Gỡ thế nào?** Xóa thư mục `GlossLens` và lối tắt trên màn hình. Ngoài thư mục đó chỉ còn một cặp khóa nhỏ Ollama tạo trong `.ollama` ở thư mục người dùng.
-
-## Giới hạn đã biết
-
-- Mới có bản Windows. Bản cho Mac chip Apple đang được thử.
-- Để đọc bản dịch ngược sang tiếng Nhật, Trung, Hàn cần cài thêm giọng của Windows.
-- Video có bản quyền được bảo vệ (DRM) và nhiều màn hình chưa được thử.
-
-## Riêng tư
-
-App không ghi âm, không lưu lời nói. Âm thanh và bản dịch không rời khỏi máy bạn. Chỉ lúc cài mới tải file từ NuGet, PyPI, Hugging Face và GitHub.
-
-## Bên trong
-
-```
-tiếng máy tính / micro ─ WASAPI ─► faster-whisper large-v3-turbo ─► Gemma 4 12B (Ollama) ─► phụ đề, VieNeu-TTS v3
-```
-
-`crates/` là app Rust (winit, wgpu, WASAPI, Windows Graphics Capture), `workers/` là hai tiến trình Python nghe–dịch và đọc, `m0/` là các phép thử và công cụ đo. Đặc tả đầy đủ ở [DAC-TA.md](DAC-TA.md).
-
-Tự build: cài [Rust](https://rustup.rs), chạy `cargo build --release`, rồi chép `target/release/glosslens.exe` vào `bin/`. Kiểm thử: `cargo test`.
-
-## Giấy phép và nguồn
-
-Mã nguồn theo giấy phép [MIT](LICENSE). Những phần được tải khi cài giữ giấy phép riêng:
-
-| Phần | Giấy phép |
-|---|---|
-| [faster-whisper-large-v3-turbo-ct2](https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2) | MIT |
-| [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [pywhispercpp](https://github.com/absadiki/pywhispercpp) (bản Mac) | MIT |
-| [Gemma 4 12B, E4B](https://ollama.com/library/gemma4) | Apache 2.0 |
-| [Index-Translate 2B](https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF), cho card dưới 11 GB | Apache 2.0 |
-| [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) | OpenMDW 1.1 |
-| [VieNeu-TTS v3 Turbo](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo) | Apache 2.0 |
-| [MOSS-Audio-Tokenizer-Nano](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX) | Apache 2.0 |
-| [Ollama](https://github.com/ollama/ollama) | MIT |
-| cuBLAS, cuDNN | giấy phép riêng của NVIDIA |
-| Be Vietnam Pro, Montserrat, Barlow, Playfair Display, Cormorant Garamond (có sẵn trong repo) | SIL OFL 1.1 |
-
-Thiết kế nút theo bài [Liquid Glass Button](https://liquidglassdesign.com/blog/liquid-glass-button).
-
-## English
-
-GlossLens captures whatever your PC plays, or a microphone, transcribes it, translates it to Vietnamese, shows it on a glass overlay and reads it aloud while turning other apps down. Everything runs locally.
-
-Requirements: Windows 11, an NVIDIA GPU with about 12 GB of memory, 22 GB of free disk during setup.
-
-```powershell
-git clone https://github.com/shin-valterra-frontend/GlossLens.git; .\GlossLens\install.cmd
-```
-
-Setup downloads about 14 GB into the cloned folder and leaves any Python or Ollama you already have alone.
-
-A version for Macs with an Apple chip is being tested.
+If GlossLens helps you, a star helps other people find it.

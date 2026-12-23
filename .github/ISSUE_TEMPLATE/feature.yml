@@ -1,0 +1,11 @@
+name: Idea · Góp ý
+description: Suggest an improvement · Đề xuất cải tiến
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes: { label: "What are you trying to do? · Bạn đang muốn làm gì?" }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: "What would help? · Điều gì sẽ giúp bạn?" }

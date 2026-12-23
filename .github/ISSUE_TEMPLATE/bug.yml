@@ -1,0 +1,22 @@
+name: Bug report · Báo lỗi
+description: Something does not work · Có chỗ không chạy đúng
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: "What happened, and what did you expect? · Chuyện gì xảy ra, bạn mong đợi gì?" }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: "Steps to repeat it · Các bước để gặp lại lỗi" }
+  - type: input
+    id: gpu
+    attributes: { label: "Graphics card and its memory · Card đồ họa và bộ nhớ", placeholder: "RTX 4070, 12 GB" }
+    validations: { required: true }
+  - type: input
+    id: os
+    attributes: { label: "Windows or macOS version · Phiên bản Windows hoặc macOS" }
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes: { label: "data/app.log", description: "Look through it first and remove anything private · Xem lại và xóa thông tin riêng trước khi dán", render: text }
