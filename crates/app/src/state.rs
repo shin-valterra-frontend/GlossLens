@@ -29,6 +29,8 @@ pub struct Shared {
     pub spoke_at: Mutex<Option<Instant>>,
     /// Last time someone was heard talking.
     pub heard_at: Mutex<Option<Instant>>,
+    /// Last turn of the volume knob: the new level is heard at once, for a moment.
+    pub tried_at: Mutex<Option<Instant>>, /** loudness of the voice, 0 to 100, for the sound thread */ pub loud: AtomicU8,
     log: Mutex<std::fs::File>, start: Instant,
 }
 
@@ -56,8 +58,8 @@ impl Shared {
         let log = Mutex::new(std::fs::File::create(root.join("data/app.log")).expect("log file"));
         let mut prefs = config::Prefs::load(&root.join("data/user_prefs.toml"));
         if !cfg.tts_voice.voices.iter().any(|v| v.name == prefs.voice) { prefs.voice = cfg.tts_voice.default.clone(); }
-        Self { prefs: Mutex::new(prefs), sampling: false.into(), told: false.into(), root, cfg, proxy, on: false.into(), mic: false.into(), mode: VOICE.into(), deep: false.into(), quit: false.into(), asr_ready: false.into(),
-            speaking: false.into(), text: Default::default(), cues: Default::default(), gains: Mutex::new([(Instant::now(), 1.0)].into()), spoke_at: Mutex::new(None), heard_at: Mutex::new(None), log, start: Instant::now() }
+        Self { loud: prefs.loud.into(), prefs: Mutex::new(prefs), sampling: false.into(), told: false.into(), root, cfg, proxy, on: false.into(), mic: false.into(), mode: VOICE.into(), deep: false.into(), quit: false.into(), asr_ready: false.into(),
+            speaking: false.into(), text: Default::default(), cues: Default::default(), gains: Mutex::new([(Instant::now(), 1.0)].into()), spoke_at: Mutex::new(None), heard_at: Mutex::new(None), tried_at: Mutex::new(None), log, start: Instant::now() }
     }
     pub fn log(&self, s: impl AsRef<str>) {
         use std::io::Write;
@@ -80,6 +82,11 @@ impl Shared {
                 self.edit(|t| { t.vi = c; if t.id != id { t.skipped = false; } t.id = id; });
             } else if since.elapsed() > need + Duration::from_secs(6) && need > Duration::ZERO { need = Duration::ZERO; self.edit(|t| { t.vi.clear(); t.status.clear(); }); }
         }
+    }
+    /// How much of the other sound stays while the voice speaks, in percent, and the same in dB.
+    pub fn keep(&self) -> (u8, f32) {
+        let a = &self.cfg.audio; match self.prefs.lock().unwrap().keep { None => ((100.0 * 10f32.powf(a.duck_db / 20.0)).round() as u8, a.duck_db),
+            Some(k) => (k, if k == 0 { a.mute_db } else { (20.0 * (k as f32 / 100.0).log10()).max(a.mute_db) }) }
     }
     pub fn status(&self, s: &str) { self.edit(|t| t.status = s.into()); }
     pub fn voice_on(&self) -> bool { self.on.load(Relaxed) && self.mode.load(Relaxed) != SUB }

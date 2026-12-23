@@ -49,7 +49,7 @@ pub fn type_size(w: f32, h: f32) -> f32 {
 }
 
 /// Returns `w * h` pairs of (glyph coverage, blurred copy for the text shadow).
-pub fn label(font: Font, text: &str, w: u32, h: u32, px: f32, weight: i32, shadow_y: f32, shadow_blur: f32, wrap: bool) -> Vec<u8> {
+pub fn label(font: Font, text: &str, w: u32, h: u32, px: f32, weight: i32, shadow_y: f32, shadow_blur: f32, wrap: bool, left: bool) -> Vec<u8> {
     if text.is_empty() { return vec![0; (w * h * 2) as usize]; }
     let px = px * font.grow(); let mut c = Canvas::new(font, px, weight, w, h);
     if wrap {
@@ -64,9 +64,9 @@ pub fn label(font: Font, text: &str, w: u32, h: u32, px: f32, weight: i32, shado
         let max = fits(size); let step = (size * 1.35).round() as i32; let n = lines.len().min(max); let top = (h as i32 - step * n as i32) / 2;
         for (k, l) in lines.iter().take(max).enumerate() {
             let t = if k + 1 == max && lines.len() > max { format!("{l}…") } else { l.clone() };
-            c.draw(&t, top + step * k as i32, top + step * (k as i32 + 1), false);
+            c.draw(&t, top + step * k as i32, top + step * (k as i32 + 1), false, left);
         }
-    } else { c.draw(text, 0, h as i32, true); }
+    } else { c.draw(text, 0, h as i32, true, left); }
     let m = c.finish();
     let (sg, oy) = ((shadow_blur / 2.0).max(0.01), shadow_y.round() as i32);
     let g: Vec<f32> = (-4..=4).map(|i| (-(i * i) as f32 / (2.0 * sg * sg)).exp()).collect();
@@ -99,15 +99,15 @@ mod tests {
     #[test]
     fn every_font_loads_and_draws_vietnamese() {
         assert_eq!(load_fonts(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts"))), 5);
-        let all: Vec<_> = Font::ALL.iter().map(|f| label(*f, "Ẩm thực Huế: thưởng thức những món ngon", 700, 60, 26.0, 600, 1.0, 2.0, true)).collect();
+        let all: Vec<_> = Font::ALL.iter().map(|f| label(*f, "Ẩm thực Huế: thưởng thức những món ngon", 700, 60, 26.0, 600, 1.0, 2.0, true, false)).collect();
         for (i, a) in all.iter().enumerate() { assert!(a.iter().any(|v| *v > 200)); for b in &all[..i] { assert!(a.iter().zip(b).filter(|(x, y)| x.abs_diff(**y) > 90).count() > 800, "{:?}", Font::ALL[i]); } }
         for f in Font::ALL { assert_eq!(Font::from_key(f.key()), f); }
     }
     #[test]
-    fn empty_label_is_blank() { assert!(label(Font::Segoe, "", 40, 20, 16.0, 600, 1.0, 2.0, false).iter().all(|v| *v == 0)); }
+    fn empty_label_is_blank() { assert!(label(Font::Segoe, "", 40, 20, 16.0, 600, 1.0, 2.0, false, false).iter().all(|v| *v == 0)); }
     #[test]
     fn long_vietnamese_text_renders_inside_the_card() {
-        let m = label(Font::Segoe, &"Tôi muốn tự mình lái xe khám phá nơi này. ".repeat(5), 900, 102, 26.0, 600, 1.0, 2.0, true);
+        let m = label(Font::Segoe, &"Tôi muốn tự mình lái xe khám phá nơi này. ".repeat(5), 900, 102, 26.0, 600, 1.0, 2.0, true, false);
         assert_eq!(m.len(), 900 * 102 * 2);
         let lit = |y: usize| m[y * 1800..(y + 1) * 1800].iter().step_by(2).any(|v| *v > 60);
         assert!((30..75).any(lit) && !lit(0) && !lit(101));

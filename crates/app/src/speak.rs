@@ -105,8 +105,9 @@ fn output(s: Arc<Shared>, play: Play) {
     while !s.quit.load(Relaxed) {
         let (s2, p2, stop2) = (s.clone(), play.clone(), stop.clone());
         let r = std::thread::spawn(move || render(&std::env::var("KD_OUT").unwrap_or("default".into()), 30.0, false, &stop2, move |b| {
-            let mut q = p2.lock().unwrap(); let busy = !q.is_empty();
-            for f in b.chunks_exact_mut(2) { let v = q.pop_front().unwrap_or(0.0); f[0] = v; f[1] = v; }
+            // Loudness is heard as a curve, so half way on the knob is about half as loud.
+            let g = (s2.loud.load(Relaxed) as f32 / 100.0).powi(2); let mut q = p2.lock().unwrap(); let busy = !q.is_empty();
+            for f in b.chunks_exact_mut(2) { let v = q.pop_front().unwrap_or(0.0) * g; f[0] = v; f[1] = v; }
             if s2.speaking.swap(busy, Relaxed) && !busy { *s2.spoke_at.lock().unwrap() = Some(Instant::now()); }
         })).join();
         s.speaking.store(false, Relaxed);

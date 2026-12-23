@@ -11,7 +11,7 @@ struct Btn {
   itop: vec4f, itop_g: vec4f, ibot: vec4f, ibot_g: vec4f, // inner light and shade; g = y, blur, spread
   catch_c: vec4f, dshadow: vec4f,
   slab: vec4f,    // thickness, side shade, bevel shade, specular strength
-  misc: vec4f,    // body opacity
+  misc: vec4f,    // body opacity, kind of art (1 knob, 2 sheet, 3 glow) and its value
 }
 struct Frame { size: vec2f, dir: vec2f, sigma: f32, saturate: f32, pad: vec2f }
 @group(0) @binding(0) var<uniform> F: Frame;
@@ -64,9 +64,46 @@ fn box_shadow(p: vec2f, h: vec2f, rad: f32, s: f32) -> f32 {
 }
 fn over(c: vec3f, s: vec4f, k: f32) -> vec3f { return mix(c, s.rgb, s.a * k); }
 
+fn soft(d: f32, sc: f32) -> f32 { return clamp(0.5 - d * sc, 0.0, 1.0); }
+fn put(q: vec4f, c: vec3f, a: f32) -> vec4f { return vec4f(c * a, a) + q * (1.0 - a); }
+
+// Knobs, sheets of glass and the light behind them. p is in logical pixels from the middle. These lie on what is already drawn.
+fn art(b: Btn, p: vec2f, h: vec2f, sc: f32) -> vec4f {
+  let r = min(b.a.w, min(h.x, h.y)); let d = sd(p, h, r); var q = vec4f(0.0);
+  if (b.misc.y > 2.5) { let k = clamp(1.0 - length(p / h), 0.0, 1.0); let a = b.top.a * k * k * (3.0 - 2.0 * k); return vec4f(b.top.rgb * a, a); }
+  if (b.misc.y > 1.5) {
+    let body = soft(d, sc); let y = clamp(p.y / h.y * 0.5 + 0.5, 0.0, 1.0); let x = clamp(p.x / h.x * 0.5 + 0.5, 0.0, 1.0);
+    q = vec4f(0.0, 0.0, 0.0, b.shadow.a * box_shadow(p - vec2f(0.0, b.a.x), h, r, max(b.a.y * 0.5, 0.01)) * (1.0 - body));
+    let f = mix(b.top, b.bottom, smoothstep(0.0, 1.0, y)); q = put(q, f.rgb, f.a * body);
+    // Light falls in from the upper left and fades across the sheet; a second, thin band makes it look like glass.
+    let lit = b.border.a * (0.34 * pow(clamp(1.0 - x * 0.75 - y * 0.9, 0.0, 1.0), 2.0) + 0.05 * smoothstep(0.03, 0.0, abs(x * 0.8 + y * 0.35 - 0.62) - 0.05)); q = put(q, vec3f(1.0), lit * body);
+    // Edge: bright above, almost gone below, with a dark line under it.
+    let rim = clamp(0.5 - (abs(d + 0.5) - 0.5) * sc, 0.0, 1.0); q = put(q, b.border.rgb, rim * b.border.a * mix(1.0, 0.22, smoothstep(0.0, 0.8, y)));
+    return put(q, vec3f(0.0), 0.25 * b.border.a * clamp(0.5 - (abs(d + 1.7) - 0.6) * sc, 0.0, 1.0) * smoothstep(0.55, 1.0, y));
+  }
+  // The arc leaves a quarter open at the bottom; its angle runs clockwise from the lower left.
+  let l = length(p); let R = h.x - 4.0; let a = atan2(p.x, -p.y); let e = 2.35619449; let t = clamp((a + e) / (2.0 * e), 0.0, 1.0);
+  let at = b.misc.z * 2.0 * e - e; let u = vec2f(sin(at), -cos(at)); let ends = min(length(p - R * vec2f(-0.70710678, 0.70710678)), length(p - R * vec2f(0.70710678, 0.70710678)));
+  let arc = max(soft(abs(l - R) - 3.5, sc) * step(abs(a), e), soft(ends - 3.5, sc));
+  let on = max(clamp((b.misc.z - t) * 2.0 * e * R * sc + 0.5, 0.0, 1.0) * step(abs(a), e), step(p.x, 0.0) * step(e, abs(a))) * step(0.001, b.misc.z);
+  let col = mix(b.top.rgb, b.bottom.rgb, t);
+  q = put(q, mix(col * 0.35 + 0.12, col, on), arc);
+  let along = dot(p, u); let side = abs(dot(p, vec2f(-u.y, u.x))); q = put(q, vec3f(1.0), soft(max(abs(along - R) - 6.0, side - 1.1), sc));
+  let K = R - 11.0; let I = K * 0.64;
+  let sh = 0.55 * exp(-pow(max(length(p - vec2f(0.0, 5.0)) - K + 3.0, 0.0) / 6.0, 2.0)) * step(l, R - 4.5); q = vec4f(q.rgb * (1.0 - sh), sh + q.a * (1.0 - sh));
+  let y = p.y / K; q = put(q, mix(vec3f(0.45, 0.45, 0.49), vec3f(0.30, 0.31, 0.35), y * 0.5 + 0.5), 0.86 * soft(l - K, sc));
+  q = put(q, vec3f(1.0), 0.16 * soft(l - K, sc) * pow(clamp(0.5 - p.x / K * 0.5 - p.y / K * 0.6, 0.0, 1.0), 2.0));
+  q = put(q, vec3f(1.0), 0.32 * soft(abs(l - K + 0.7) - 0.7, sc) * clamp(-y, 0.0, 1.0));
+  let dot_ = length(p - u * (K + I) * 0.5); q = put(q, vec3f(0.16, 0.17, 0.2), soft(dot_ - 4.4, sc)); q = put(q, col, soft(dot_ - 2.6, sc));
+  q = put(q, mix(vec3f(0.05, 0.07, 0.09), vec3f(0.10, 0.13, 0.16), p.y / I * 0.5 + 0.5), soft(l - I, sc));
+  return put(q, vec3f(1.0), 0.18 * soft(abs(l - I - 0.5) - 0.6, sc) * clamp(p.y / I, 0.0, 1.0));
+}
+
 @fragment fn fs_btn(v: V) -> @location(0) vec4f {
   let b = B[v.i]; let sc = b.a.z; let h = b.rect.zw * 0.5 / b.c.z;
   let p = (v.p.xy - b.rect.xy - b.rect.zw * 0.5 - vec2f(0.0, b.c.w * b.c.z)) / sc;
+  if (b.misc.y > 0.5) { 
+    let ink = textureSampleLevel(labels, smp, p / (h * 2.0) + 0.5, i32(b.c.y), 0.0).r; return put(art(b, p, h, sc) * b.misc.x, b.label.rgb, ink * b.label.a); }
   let r = min(b.a.w, min(h.x, h.y)); let bw = b.b.x; let ph = h - bw; let pr = r - bw;
   let cov = clamp(0.5 - sd(p, h, r) * sc, 0.0, 1.0);
   let inn = clamp(0.5 - sd(p, ph, pr) * sc, 0.0, 1.0);

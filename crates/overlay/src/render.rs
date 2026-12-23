@@ -14,11 +14,16 @@ pub struct Item<'a> { pub rect: [f32; 4], pub style: Style, pub label: &'a str, 
     /// Outline colour that marks the chosen one among several.
     pub mark: Option<Rgba>,
     /// Text size in logical pixels, corner radius, opacity of the body, and whether the text may take two lines.
-    pub px: f32, pub radius: f32, pub opacity: f32, pub wrap: bool, pub font: crate::text::Font }
+    pub px: f32, pub radius: f32, pub opacity: f32, pub wrap: bool, pub font: crate::text::Font, /** text at the left edge */ pub left: bool, /** drawn by the shader instead of the button */ pub art: Art }
+
+/// What is not a glass button. Colours come from the style, `top` and `bottom`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Art { None, /** a volume knob with its arc, 0 to 1 */ Knob(f32), /** a see-through sheet laid over what is already drawn, from `top` down to `bottom` */ Sheet, /** a soft light behind the glass, in the colour `top` */ Glow }
+impl Art { fn code(self) -> [f32; 3] { match self { Art::None => [0.0; 3], Art::Knob(v) => [1.0, v, 0.0], Art::Sheet => [2.0, 0.0, 0.0], Art::Glow => [3.0, 0.0, 0.0] } } }
 
 impl<'a> Item<'a> {
     pub fn button(t: &Button, rect: [f32; 4], style: Style, label: &'a str) -> Self {
-        Self { rect, style, label, focused: false, mark: None, px: t.font_px, radius: t.radius, opacity: 1.0, wrap: false, font: Default::default() }
+        Self { rect, style, label, focused: false, mark: None, px: t.font_px, radius: t.radius, opacity: 1.0, wrap: false, font: Default::default(), left: false, art: Art::None }
     }
 }
 
@@ -112,9 +117,9 @@ impl Renderer {
         let mut masks = Vec::new();
         let b: Vec<Btn> = items.iter().enumerate().map(|(n, i)| {
             let (s, e, d) = (&i.style, &t.text_shadow, &t.depth);
-            let key = format!("{:?}|{lw}|{lh}|{}|{dpr}|{}|{}|{}|{}", i.font, i.px, i.wrap, e.y, e.blur, i.label); let mut m = self.masks.borrow_mut();
+            let key = format!("{:?}|{lw}|{lh}|{}|{dpr}|{}|{}|{}|{}|{}", i.font, i.px, i.wrap, i.left, e.y, e.blur, i.label); let mut m = self.masks.borrow_mut();
             if m.len() > 120 { m.clear(); }
-            masks.extend_from_slice(m.entry(key).or_insert_with(|| crate::text::label(i.font, i.label, lw, lh, i.px * dpr, t.font_weight, e.y * dpr, e.blur * dpr, i.wrap).into()));
+            masks.extend_from_slice(m.entry(key).or_insert_with(|| crate::text::label(i.font, i.label, lw, lh, i.px * dpr, t.font_weight, e.y * dpr, e.blur * dpr, i.wrap, i.left).into()));
             let mut ring = unit(t.focus_ring.color);
             if s.label[0] < 128.0 { ring[..3].copy_from_slice(&unit(s.label)[..3]); } // a white ring vanishes on light
             if let Some(m) = i.mark { ring = unit(m); } else if !i.focused { ring[3] = 0.0; }
@@ -125,7 +130,7 @@ impl Renderer {
                 d3: [d.light_angle_deg.to_radians().cos(), -d.light_angle_deg.to_radians().sin(), d.shadow.y, d.shadow.blur],
                 itop: unit(d.inner_top.color), itop_g: [d.inner_top.y, d.inner_top.blur, d.inner_top.spread, d.specular_power],
                 ibot: unit(d.inner_bottom.color), ibot_g: [d.inner_bottom.y, d.inner_bottom.blur, d.inner_bottom.spread, 0.0],
-                catch: unit(d.catchlight), dshadow: unit(d.shadow.color), misc: [i.opacity, 0.0, 0.0, 0.0], slab: [d.thickness, d.side_shade, d.bevel_shade, d.specular] }
+                catch: unit(d.catchlight), dshadow: unit(d.shadow.color), misc: { let a = i.art.code(); [i.opacity, a[0], a[1], a[2]] }, slab: [d.thickness, d.side_shade, d.bevel_shade, d.specular] }
         }).collect();
         // Every label is drawn centred on the largest button, so all buttons in one call must share a size.
         debug_assert!(items.iter().all(|i| i.rect[2..] == items[0].rect[2..]));

@@ -12,13 +12,17 @@ pub struct Prefs {
     pub tone: i8,
     /// Light card with dark text. Kept because close to 0 it depends on which side the slider came from.
     pub light: bool,
+    /// How much of the other apps' sound stays while the voice speaks, 0 to 100. Nothing means the automatic level.
+    pub keep: Option<u8>,
+    /// Loudness of the Vietnamese voice, 0 to 100.
+    pub loud: u8,
     /// Width and height of the subtitle card in logical pixels. The type size follows from them.
     pub size: (f32, f32),
     /// Top-left corner of the subtitle card on the desktop, in physical pixels.
     pub card: Option<(i32, i32)>,
 }
 impl Default for Prefs { fn default() -> Self {
-    Self { look: "blue".into(), font: "bevietnam".into(), voice: String::new(), reply: "auto".into(), tone: 0, light: false, size: (900.0, 102.0), card: None } } }
+    Self { look: "blue".into(), font: "bevietnam".into(), voice: String::new(), reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), card: None } } }
 
 pub const SIZE_MIN: (f32, f32) = (280.0, 56.0);
 pub const SIZE_MAX: (f32, f32) = (1380.0, 300.0);
@@ -36,7 +40,7 @@ impl Prefs {
         let old = std::fs::read_to_string(p).ok().and_then(|t| toml::from_str::<Old>(&t).ok());
         if let Some(Old { scale: Some(k), size: None, .. }) = old { s.size = (900.0 * k, 102.0 * k); }
         s.size = card_size(s.size.0, s.size.1);
-        s.tone = s.tone.clamp(-100, 100);
+        s.tone = s.tone.clamp(-100, 100); s.keep = s.keep.map(|k| k.min(100)); s.loud = s.loud.min(100);
         if s.tone == 0 && old.is_some_and(|o| o.glass == Some(false)) { s.tone = -100; }
         s
     }
@@ -52,7 +56,7 @@ mod tests {
     #[test]
     fn round_trip_and_damage() {
         let p = std::env::temp_dir().join(format!("kd-prefs-{}.toml", std::process::id()));
-        let a = Prefs { look: "jade".into(), size: (640.0, 180.0), card: Some((-1200, 40)), ..Default::default() };
+        let a = Prefs { look: "jade".into(), size: (640.0, 180.0), keep: Some(40), loud: 70, card: Some((-1200, 40)), ..Default::default() };
         a.save(&p); assert_eq!(Prefs::load(&p), a);
         for (t, want) in [("scale = 0.9", (810.0, 91.8)), ("size = [5000.0, 5.0]", (SIZE_MAX.0, SIZE_MIN.1)), ("size = [nan, 90.0]", (900.0, 102.0))] { std::fs::write(&p, t).unwrap(); let z = Prefs::load(&p).size; assert!((z.0 - want.0).abs() < 0.01 && (z.1 - want.1).abs() < 0.01, "{z:?}"); }
         std::fs::write(&p, "\u{0}{{{").unwrap(); assert_eq!(Prefs::load(&p), Prefs::default());

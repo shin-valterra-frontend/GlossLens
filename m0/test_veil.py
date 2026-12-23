@@ -9,7 +9,7 @@ def run(steps, page, secs, tag):
     e = dict(os.environ, KD_PANEL="1", KD_EXIT=str(secs), KD_OUT="CABLE Input", KD_SNAP=f"{O}/{tag}-", KD_STEPS=steps, KD_PAGE=page); subprocess.run([f"{R}/target/release/glosslens.exe"], env=e, timeout=secs + 25)
     return [tuple(l.split("tone ")[1].split()) for l in open(f"{R}/data/app.log", encoding="utf-8") if "step " in l]
 lin = lambda v: np.where(v <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4)
-BOX = dict(card=(300, 540, 380, 76), panel=(320, 364, 340, 18))
+BOX = dict(card=(300, 566, 380, 76), panel=(208, 34, 300, 24), tile=(384, 396, 110, 16))
 def lum(f, box):
     im = Image.open(f).convert("RGB"); s = im.width / 1466; x, y, w, h = [round(v * s) for v in BOX[box]]
     return (lin(np.asarray(im).astype(float)[y:y+h, x:x+w] / 255) * [.2126, .7152, .0722]).sum(2), s
@@ -24,8 +24,8 @@ try:
     for page in ("white", "black", "mixed"):
         got = run(",".join(map(str, V)) + ",reset", page, 12, page); ok &= got == [(str(v), w) for v, w in zip(V, want)] + [("0", "dark")]
         for v, w in dict.fromkeys(zip(V, want)):
-            c = [score(f"{O}/{page}-{v}-{w}.png", b, f"{O}/{page}-{100 if w == 'light' else -100}-{w}.png", w == "light") for b in BOX]; ok &= min(c) >= 4.5
-            print(f"{page:6}{v:>5} {w:5} subtitle {c[0]:4.1f}:1   panel {c[1]:4.1f}:1{'' if min(c) >= 4.5 else '   LOW'}")
+            f = f"{O}/{page}-{v}-{w}.png"; c = [score(f, "card", f"{O}/{page}-{100 if w == 'light' else -100}-{w}.png", w == "light"), *(score(f, b, f"{O}/{page}--100-dark.png", False) for b in ("panel", "tile"))]; ok &= min(c) >= 4.5
+            print(f"{page:6}{v:>5} {w:5} subtitle {c[0]:4.1f}:1   panel {c[1]:4.1f}:1   tile {c[2]:4.1f}:1{'' if min(c) >= 4.5 else '   LOW'}")
         print("  reset ->", got[-1])
     run("35,7", "white", 5, "set"); a = open(P, encoding="utf-8").read(); b = run("keep", "white", 5, "again"); print("7 light saved:", "tone = 7" in a and "light = true" in a, "- after reopening:", b); ok &= b == [("7", "light")]
 finally:

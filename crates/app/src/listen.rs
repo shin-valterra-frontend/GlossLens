@@ -23,9 +23,12 @@ fn capture_loop(s: Arc<Shared>, tx: SyncSender<Vec<f32>>) {
         if !s.on.load(Relaxed) { std::thread::sleep(Duration::from_millis(50)); continue; }
         let mic = s.mic.load(Relaxed); let stop = Arc::new(AtomicBool::new(false));
         let (s2, tx2, mut dec) = (s.clone(), tx.clone(), Decimator::default());
+        let test = std::env::var_os("KD_EXIT").is_some(); let (mut blocks, mut loud) = (0u32, 0f32);
         let src = if mic { Src::Mic(mic_name.clone()) } else { Src::Proc(std::process::id(), true) };
         let r = try_capture(src, stop.clone(), move |x| {
             let mut x = x.to_vec();
+            // Test runs only: how much was heard, about every five seconds.
+            if test { blocks += x.len() as u32; loud = x.iter().fold(loud, |m, v| m.max(v.abs())); if blocks >= 480_000 { s2.log(format!("heard up to {loud:.4}")); (blocks, loud) = (0, 0.0); } }
             if mic {
                 // Our own voice comes out of the speakers and into the microphone: do not listen to it.
                 if s2.speaking.load(Relaxed) || s2.spoke_at.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(350)) { x.fill(1e-12); }   // silence, but speech.py can tell it from a quiet room

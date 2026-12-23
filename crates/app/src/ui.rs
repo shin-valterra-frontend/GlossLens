@@ -15,19 +15,25 @@ use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId, WindowLevel};
 
 // Logical pixels. The card's top-left corner is the fixed point of the whole layout.
-const CX: f32 = 40.0; const CY: f32 = 526.0;
-const W: f32 = 1466.0; const H: f32 = 1330.0; const PW: f32 = 640.0; const PH: f32 = 424.0;
+const CX: f32 = 40.0; const CY: f32 = 552.0;
+const W: f32 = 1466.0; const H: f32 = 1330.0; const PW: f32 = 860.0; const PH: f32 = 440.0;
 const CYAN: Rgba = [56.0, 225.0, 255.0, 0.9];
+/// Behind the glass of the panel and of the button bar. Always dark, whatever the subtitle card is.
+const DOCK: Rgba = [13.0, 15.0, 20.0, 1.0];
+/// Arcs of the three knobs, from start to end: the Vietnamese voice, the original sound, the card's background.
+const ARC: [[Rgba; 2]; 3] = [[[10.0, 132.0, 255.0, 1.0], [111.0, 211.0, 255.0, 1.0]], [[16.0, 178.0, 96.0, 1.0], [94.0, 234.0, 144.0, 1.0]], [[255.0, 122.0, 26.0, 1.0], [255.0, 205.0, 70.0, 1.0]]];
 const REPLY: [(&str, &str); 5] = [("auto", "Tự động"), ("en", "Anh"), ("ja", "Nhật"), ("zh", "Trung"), ("ko", "Hàn")];
+const LOUD: u8 = 0; const KEEP: u8 = 1; const TONE: u8 = 2;
 
 #[derive(Clone, PartialEq)]
-enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** the slider; true is the number, which is dragged up and down */ Slide(bool), Unveil, /** hide or bring back the buttons */ Tuck, /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), Drag }
+enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), Drag }
 /// Holding the card itself, not one of its edges.
 const MOVE: u8 = 16;
-/// Track of the slider: distance from the panel's corner, and length. The knob's centre runs along it.
-const SX: f32 = 36.0; const SW: f32 = 290.0; const SY: f32 = 388.0;
-fn slide_to(vertical: bool, v0: i8, start_y: f32, x: f32, y: f32) -> i8 {
-    (if vertical { v0 as f32 + (start_y - y) } else { x / SW * 200.0 - 100.0 }).round().clamp(-100.0, 100.0) as i8
+/// Value, 0 to 100, for a pointer at this distance from a knob's middle. In the gap at the bottom it stays at the end it is at, so it cannot jump to the other.
+fn turn_to(x: f32, y: f32, now: f32) -> Option<f32> {
+    if x.hypot(y) < 14.0 { return None; }
+    let a = x.atan2(-y).to_degrees(); let v = (a.clamp(-135.0, 135.0) + 135.0) / 2.7;
+    Some(if a.abs() > 135.0 && (v - now).abs() > 50.0 { 100.0 - v } else { v })
 }
 fn key_step(k: &Key, shift: bool, v: i8) -> Option<i8> {
     let n = if shift { 5 } else { 1 }; let v = v as i32;
@@ -39,14 +45,14 @@ fn mouse() -> (Point, bool) {
     if let Some(t) = std::env::var_os("KD_MOUSE").map(|f| (0..50).find_map(|_| std::fs::read_to_string(&f).ok()).unwrap_or_default()) { let v: Vec<i32> = t.split_whitespace().filter_map(|x| x.parse().ok()).collect(); if let [x, y, d] = v[..] { return (Point { x, y }, d != 0); } }
     sys::pointer()
 }
-fn tone_name(v: i8, light: bool) -> String {
-    let n = match v { -100 => "Tối đặc", 100 => "Sáng đặc", 0 => "Kính trong", -99..=-56 => "Tối", 56..=99 => "Sáng", _ if light => "Sáng trong", _ => "Tối trong" };
-    if v > 0 { format!("+{v} · {n}") } else { format!("{v} · {n}") }
-}
+fn tone_name(v: i8, light: bool) -> &'static str { match v { -100 => "Tối đặc", 100 => "Sáng đặc", 0 => "Kính trong", -99..=-56 => "Tối", 56..=99 => "Sáng", _ if light => "Sáng trong", _ => "Tối trong" } }
 #[derive(Clone)]
-enum Skin { /** body colour, text opacity */ Flat(Rgba, f32), Button(Kind, usize) }
+enum Skin { /** body colour, text opacity */ Flat(Rgba, f32), Glass(Pane) }
+/// Sheets of glass, from the back to the front.
+#[derive(Clone, Copy, PartialEq)]
+enum Pane { Plate, /** sunk in, holds a knob */ Well, Tile, Chosen, /** in the colour of a look; true is the chosen one */ Look(usize, bool), Glow(Rgba) }
 #[derive(Clone)]
-struct Node { key: u16, rect: [f32; 4], skin: Skin, label: String, px: f32, radius: f32, opacity: f32, wrap: bool, font: Font, act: Option<Act>, mark: bool }
+struct Node { key: u16, rect: [f32; 4], skin: Skin, label: String, px: f32, radius: f32, opacity: f32, wrap: bool, font: Font, act: Option<Act>, mark: bool, left: bool, art: Art }
 
 struct Gfx { win: Arc<Window>, surf: wgpu::Surface<'static>, conf: wgpu::SurfaceConfiguration, r: Renderer, soft: Soft, back: wgpu::Texture }
 struct Anim { from: Style, to: Style, t0: Instant }
@@ -57,7 +63,8 @@ pub struct Ui {
     /// Edge being pulled: which, where the pointer was, and the card and window at that moment.
     grip: Option<(u8, Point, (f32, f32), PhysicalPosition<i32>)>, dirty: Option<Instant>, robot: bool,
     /// Slider being dragged: by the number or by the knob, start height, value at the start.
-    slide: Option<(bool, f32, i8)>, /** finger on the screen: its id and what it touched first */ finger: Option<(u64, u16)>, shift: bool, focus: bool,
+    /// Knob being turned, and the page of the panel that is open.
+    knob: Option<u8>, tab: u8, /** finger on the screen: its id and what it touched first */ finger: Option<(u64, u16)>, shift: bool, focus: bool,
     /// Test runs only: pictures still to take, as (value or reset, file), and when to take the next.
     steps: Vec<String>, step_at: Instant, page: Option<String>, shoot: Option<String>,
     live: Option<Live>, live_at: Instant, access: Access, access_at: Instant,
@@ -66,7 +73,7 @@ pub struct Ui {
 impl Ui {
     pub fn new(s: Arc<Shared>, t: Tokens, say: Sender<Say>) -> Self {
         Self { s, t, say, g: None, anim: HashMap::new(), hover: None, down: None, near: true, near_at: Instant::now(), through: false, panel: false, tucked: false, pressed: false,
-            shoot: None, slide: None, finger: None, shift: false, focus: false, page: std::env::var("KD_PAGE").ok(), step_at: Instant::now() + Duration::from_millis(2500),
+            shoot: None, knob: None, tab: 0, finger: None, shift: false, focus: false, page: std::env::var("KD_PAGE").ok(), step_at: Instant::now() + Duration::from_millis(2500),
             // Either names split by commas, or @file with one JSON object per line (see tools/make_demo.py).
             steps: std::env::var("KD_STEPS").map(|s| match s.strip_prefix('@') { Some(f) => std::fs::read_to_string(f).unwrap().lines().rev().map(String::from).collect(), None => s.split(',').rev().map(String::from).collect() }).unwrap_or_default(),
             grip: None, dirty: None, robot: std::env::var_os("KD_EXIT").is_some() && std::env::var_os("KD_MOUSE").is_none(),
@@ -74,15 +81,28 @@ impl Ui {
     }
     fn tone(&self) -> i8 { if self.access.contrast { -100 } else { self.s.prefs.lock().unwrap().tone } }
     fn light(&self) -> bool { !self.access.contrast && self.s.prefs.lock().unwrap().light }
+    /// The panel lies on many layers, so what is behind it has to be calmer.
+    fn blur(&self) -> f32 { let b = self.t.veil.blur_at(self.tone()); if self.panel { b.max(12.0) } else { b } }
     fn solid(&self) -> bool { self.tone().abs() == 100 }
     fn set_tone(&mut self, v: i8) {
         let mut p = self.s.prefs.lock().unwrap(); if p.tone == v { return; } p.tone = v; p.light = self.t.veil.light_at(v, p.light); drop(p);
         self.dirty = Some(Instant::now()); if let Some(g) = &self.g { g.win.request_redraw(); }
     }
-    fn slide(&mut self, x: f32, y: f32) {
-        let Some((vertical, y0, v0)) = self.slide else { return }; let left = self.nodes().iter().find(|n| n.key == 71).map_or(x, |n| n.rect[0]);
-        self.set_tone(self.t.veil.snapped(slide_to(vertical, v0, y0, x - left, y)));
+    /// Where a knob stands, 0 to 100.
+    fn knob_at(&self, k: u8) -> f32 { match k { LOUD => self.s.prefs.lock().unwrap().loud as f32, KEEP => self.s.keep().0 as f32, _ => (self.tone() as f32 + 100.0) / 2.0 } }
+    fn set_knob(&mut self, k: u8, v: f32) {
+        let v = v.clamp(0.0, 100.0); let n = v.round() as u8;
+        if k == TONE { return self.set_tone(self.t.veil.snapped((v * 2.0 - 100.0).round() as i8)); }
+        let mut p = self.s.prefs.lock().unwrap();
+        if k == LOUD { p.loud = n; self.s.loud.store(n, Relaxed); } else { p.keep = Some(n); *self.s.tried_at.lock().unwrap() = Some(Instant::now()); }
+        drop(p); self.dirty = Some(Instant::now()); if let Some(g) = &self.g { g.win.request_redraw(); }
     }
+    fn turn(&mut self, x: f32, y: f32) {
+        let Some(k) = self.knob else { return }; let Some(n) = self.nodes().into_iter().find(|n| n.act == Some(Act::Knob(k))) else { return };
+        if let Some(v) = turn_to(x - n.rect[0] - n.rect[2] / 2.0, y - n.rect[1] - n.rect[3] / 2.0, self.knob_at(k)) { self.set_knob(k, v); }
+    }
+    /// Colour of a look, and of the letters on it.
+    fn tint(&self, i: usize) -> (Rgba, f32) { let l = &self.t.look[i]; match l.back { Back::Light => ([222.0, 234.0, 250.0, 1.0], 16.0), Back::Solid => ([78.0, 81.0, 92.0, 1.0], 255.0), Back::Dark => ([l.tint[0] * 0.8, l.tint[1] * 0.8, l.tint[2] * 0.8, 1.0], 255.0) } }
     fn controls(&self) -> bool { self.panel || self.grip.is_some() || !self.s.on.load(Relaxed) || self.near || self.near_at.elapsed() < Duration::from_secs(3) }
 
     /// Everything on screen, back to front. Drawing and hit testing both use this list.
@@ -90,7 +110,7 @@ impl Ui {
         let p = self.s.prefs.lock().unwrap().clone(); let font = Font::from_key(&p.font); let (cw, ch) = p.size;
         let (on, mic) = (self.s.on.load(Relaxed), self.s.mic.load(Relaxed)); let look = self.t.look.iter().position(|l| l.key == p.look).unwrap_or(0);
         let text = self.s.text.lock().unwrap().clone(); let show = self.controls();
-        let base = Node { key: 0, rect: [0.0; 4], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: String::new(), px: 16.0, radius: 999.0, opacity: 0.94, wrap: false, font, act: None, mark: false };
+        let base = Node { key: 0, rect: [0.0; 4], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: String::new(), px: 16.0, radius: 999.0, opacity: 0.94, wrap: false, font, act: None, mark: false, left: false, art: Art::None };
         let mut v = vec![];
         if on || self.panel || self.tucked || !text.status.is_empty() {
             let idle = if !on { "Phụ đề sẽ hiện ở đây" } else { "Đang nghe" };
@@ -112,42 +132,56 @@ impl Ui {
             v.push(Node { key: 15, rect: [CX + cw - 54.0, CY + 9.0, 36.0, 20.0], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 1.0), label: "•••".into(), px: 14.0, opacity: 0.0, font: Font::Segoe, act: Some(Act::Tuck), ..base.clone() });
             return v;
         }
-        let mut x = self.on_screen(CX + (cw - 588.0) / 2.0, 588.0);
-        for (key, w, label, kind, act) in [(10, 160.0, if on { "Tắt dịch" } else { "Bật dịch" }, Kind::Primary, Wake::Toggle), (11, 120.0, if mic { "Micro" } else { "Máy tính" }, Kind::Neutral, Wake::Source),
-            (12, 120.0, if self.panel { "Đóng bảng" } else { "Tùy chọn" }, Kind::Neutral, Wake::Panel), (14, 94.0, "Ẩn nút", Kind::Neutral, Wake::Redraw), (13, 46.0, "×", Kind::Neutral, Wake::Quit)] {
-            v.push(Node { key, rect: [x, CY - 72.0, w, 46.0], skin: Skin::Button(kind, look), label: label.into(), px: if key == 13 { 22.0 } else { 16.0 }, font: if key == 13 { Font::Segoe } else { font },
-                act: Some(if key == 14 { Act::Tuck } else if key == 13 && self.panel { Act::Wake(Wake::Panel) } else { Act::Wake(act) }), mark: key == 12 && self.panel, ..base.clone() });
-            x += w + 12.0;
+        // The bar: a sheet of dark glass with the buttons on it.
+        let glass = |key, rect, p, radius| Node { key, rect, skin: Skin::Glass(p), radius, opacity: 1.0, art: if matches!(p, Pane::Glow(_)) { Art::Glow } else { Art::Sheet }, ..base.clone() };
+        let mut x = self.on_screen(CX + (cw - 604.0) / 2.0, 604.0);
+        v.push(Node { key: 9, rect: [x, CY - 82.0, 604.0, 62.0], skin: Skin::Flat(DOCK, 1.0), radius: 20.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() });
+        v.push(glass(8, [x, CY - 82.0, 604.0, 62.0], Pane::Plate, 20.0)); x += 10.0;
+        for (key, w, label, act) in [(10, 164.0, if on { "Tắt dịch" } else { "Bật dịch" }, Wake::Toggle), (11, 122.0, if mic { "Micro" } else { "Máy tính" }, Wake::Source),
+            (12, 122.0, if self.panel { "Đóng bảng" } else { "Tùy chọn" }, Wake::Panel), (14, 98.0, "Ẩn nút", Wake::Redraw), (13, 46.0, "×", Wake::Quit)] {
+            v.push(Node { label: label.into(), px: if key == 13 { 22.0 } else { 15.5 }, font: if key == 13 { Font::Segoe } else { font }, act: Some(if key == 14 { Act::Tuck } else if key == 13 && self.panel { Act::Wake(Wake::Panel) } else { Act::Wake(act) }),
+                ..glass(key, [x, CY - 72.0, w, 42.0], if key == 10 { Pane::Chosen } else { Pane::Tile }, 12.0) });
+            x += w + 8.0;
         }
         if self.panel {
-            let (x, y) = (self.on_screen(CX + (cw - PW) / 2.0, PW), if self.below() { CY + ch + 14.0 } else { CY - 86.0 - PH });
-            v.push(Node { key: 20, rect: [x, y, PW, PH], skin: Skin::Flat([22.0, 23.0, 28.0, 1.0], 1.0), radius: 26.0, opacity: 0.97, act: Some(Act::Drag), ..base.clone() });
-            let plain = |key, x, y, w, h, t: &str, px, font, a| Node { key, rect: [x, y, w, h], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], a), label: t.into(), px, opacity: 0.0, font, ..base.clone() };
-            v.push(plain(21, x, y + 6.0, PW, 38.0, "GlossLens", 23.0, Font::Montserrat, 1.0));
-            let mut row = |key: u16, dy: f32, title: &str, h: f32, w: f32, cells: Vec<(String, Font, Act, bool, usize, Kind, f32)>| {
-                v.push(plain(key, x + 12.0, y + dy, PW - 24.0, 18.0, title, 13.0, Font::Segoe, 0.72));
-                let n = cells.len() as f32; let gap = 10.0; let mut cx = x + (PW - n * w - (n - 1.0) * gap) / 2.0;
-                for (i, (label, font, act, mark, look, kind, px)) in cells.into_iter().enumerate() {
-                    v.push(Node { key: key + 1 + i as u16, rect: [cx, y + dy + 22.0, w, h], skin: Skin::Button(kind, look), label, px, font, act: Some(act), mark, ..base.clone() }); cx += w + gap;
-                }
-            };
-            row(30, 46.0, "Kiểu nút", 38.0, 92.0, self.t.look.iter().enumerate().map(|(i, l)| (l.name.clone(), font, Act::Look(l.key.clone()), i == look, i, Kind::Primary, 13.0)).collect());
-            row(40, 120.0, &format!("Phông chữ: {}", font.name()), 48.0, 92.0, Font::ALL.iter().map(|f| ("Phụ đề".into(), *f, Act::Font(*f), *f == font, look, Kind::Neutral, 19.0)).collect());
-            let busy = self.s.sampling.load(Relaxed);
-            row(50, 204.0, "Giọng đọc: bấm ▶ để nghe thử và chọn", 36.0, 112.0, self.s.cfg.tts_voice.voices.iter().map(|o| (if busy && o.name == p.voice { "♪ Đang đọc".into() } else { format!("▶ {}", o.name) }, font, Act::Voice(o.name.clone()), o.name == p.voice, look, Kind::Neutral, 14.0)).collect());
-            row(60, 276.0, "Khi nói tiếng Việt vào micro, dịch sang", 36.0, 112.0, REPLY.iter().map(|r| (r.1.into(), font, Act::Reply(r.0), r.0 == p.reply, look, Kind::Neutral, 14.0)).collect());
-            let set = self.tone(); let f = (set as f32 + 100.0) / 200.0; let bar = |key, dx: f32, dy: f32, w: f32, h: f32, c| Node { key, rect: [x + SX + dx, y + SY + dy, w, h], skin: Skin::Flat(c, 0.0), px: 13.0, radius: 3.0, opacity: 1.0, ..base.clone() };
-            let hint = if self.access.contrast { sys::CONTRAST_ON } else { "Nền phụ đề: tối đặc, kính trong, sáng đặc" };
-            v.push(plain(70, x + 12.0, y + 348.0, PW - 24.0, 18.0, hint, 13.0, Font::Segoe, 0.72));
-            v.push(bar(71, 0.0, -3.0, SW, 6.0, [120.0, 124.0, 134.0, 1.0]));
-            for (i, at) in [0.0, 0.5, 1.0].into_iter().enumerate() { v.push(bar(78 + i as u16, (SW - 3.0) * at, -8.0, 3.0, 16.0, [120.0, 124.0, 134.0, 1.0])); }
-            if set != 0 { let w = (SW * (f - 0.5).abs()).max(3.0); v.push(bar(72, if set > 0 { SW / 2.0 } else { SW / 2.0 - w }, -3.0, w, 6.0, if self.light() { [0.0, 120.0, 170.0, 1.0] } else { [56.0, 225.0, 255.0, 1.0] })); }
-            v.push(Node { key: 73, rect: [x + SX + SW * f - 13.0, y + SY - 13.0, 26.0, 26.0], skin: Skin::Button(Kind::Primary, look), mark: self.focus, ..base.clone() });
-            v.push(plain(74, x + SX + SW + 16.0, y + SY - 13.0, 142.0, 26.0, &tone_name(set, self.light()), 14.0, Font::Segoe, 1.0));
-            v.push(Node { key: 75, rect: [x + PW - 146.0, y + SY - 18.0, 122.0, 36.0], skin: Skin::Button(Kind::Neutral, look), label: "Đặt lại (0)".into(), px: 14.0, act: Some(Act::Unveil), ..base.clone() });
-            // Larger, invisible targets for the mouse.
-            v.push(Node { act: Some(Act::Slide(false)), ..plain(76, x + SX - 16.0, y + SY - 18.0, SW + 32.0, 36.0, "", 13.0, Font::Segoe, 0.0) });
-            v.push(Node { act: Some(Act::Slide(true)), ..plain(77, x + SX + SW + 18.0, y + SY - 18.0, 138.0, 36.0, "", 13.0, Font::Segoe, 0.0) });
+            let (x, y) = (self.on_screen(CX + (cw - PW) / 2.0, PW), if self.below() { CY + ch + 14.0 } else { CY - 92.0 - PH }); let at = |dx: f32, dy: f32, w: f32, h: f32| [x + dx, y + dy, w, h];
+            v.push(Node { key: 20, rect: at(0.0, 0.0, PW, PH), skin: Skin::Flat(DOCK, 1.0), radius: 26.0, opacity: 0.97, act: Some(Act::Drag), ..base.clone() });
+            let text = |key, r: [f32; 4], t: &str, px, a| Node { key, rect: r, skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], a), label: t.into(), px, opacity: 0.0, font: Font::BeVietnam, ..base.clone() };
+            // Light behind the glass, in the colours of the knobs and of the chosen look.
+            for (i, (c, r)) in [(ARC[0][0], at(4.0, 4.0, 330.0, 330.0)), (ARC[1][0], at(235.0, 2.0, 390.0, 390.0)), (ARC[2][0], at(526.0, 4.0, 330.0, 330.0)), (self.tint(look).0, at(20.0, 150.0, 820.0, 286.0))].into_iter().enumerate() {
+                v.push(glass(140 + i as u16, r, Pane::Glow([c[0], c[1], c[2], [0.34, 0.40, 0.34, 0.30][i]]), 0.0)); }
+            v.push(glass(21, at(0.0, 0.0, PW, PH), Pane::Plate, 26.0));
+            v.push(Node { left: true, font: Font::Montserrat, ..text(22, at(26.0, 10.0, 240.0, 30.0), "GlossLens", 19.0, 1.0) });
+            v.push(Node { left: true, ..text(23, at(150.0, 13.0, 560.0, 26.0), if self.access.contrast { sys::CONTRAST_ON } else { "Xoay núm để chỉnh, lăn chuột để chỉnh từng chút" }, 12.0, 0.92) });
+            // Three wells with a knob each; the middle one, the original sound, is the largest.
+            let keep = p.keep.is_none(); let tone = self.tone();
+            for (k, dx, w, d, title, val, sub, act, usual) in [
+                (LOUD, 16.0, 252.0, 132.0, "Giọng Việt", if p.loud == 0 { "Tắt".into() } else { format!("{}%", p.loud) }, "độ to", "Đặt lại", p.loud == 100),
+                (KEEP, 280.0, 300.0, 156.0, "Tiếng gốc khi đọc", match self.s.keep().0 { 0 => "Tắt".into(), n => format!("{n}%") }, if self.s.keep().0 == 0 { "tiếng gốc" } else { "còn lại" }, "Tự động", keep),
+                (TONE, 592.0, 252.0, 132.0, "Nền phụ đề", if tone > 0 { format!("+{tone}") } else { tone.to_string() }, tone_name(tone, self.light()), "Đặt lại", tone == 0)] {
+                let i = k as u16; let mid = dx + w / 2.0; let c = 78.0 + 78.0 + 6.0; v.push(glass(110 + i, at(dx, 48.0, w, 232.0), Pane::Well, 18.0));
+                v.push(text(113 + i, at(dx, 56.0, w, 22.0), title, 14.0, 1.0));
+                if k == KEEP && !sys::CAN_DUCK { v.push(Node { wrap: true, ..text(116, at(dx + 20.0, 110.0, w - 40.0, 90.0), sys::NO_DUCK, 14.0, 0.9) }); continue; }
+                v.push(Node { key: 81 + i, rect: at(mid - d / 2.0, c - d / 2.0, d, d), skin: Skin::Flat(ARC[k as usize][0], 0.0), opacity: 1.0, art: Art::Knob(self.knob_at(k) / 100.0), act: Some(Act::Knob(k)), ..base.clone() });
+                let big = if k == KEEP { 24.0 } else { 20.0 }; v.push(text(116 + i, at(mid - 36.0, c - big + 1.0, 72.0, big + 8.0), &val, big, 1.0)); v.push(text(119 + i, at(mid - 32.0, c + 6.0, 64.0, 19.0), sub, if k == KEEP { 10.5 } else { 9.5 }, 0.85));
+                v.push(Node { label: act.into(), px: 12.5, act: Some(Act::Usual(k)), ..glass(84 + i, at(mid - 46.0, 243.0, 92.0, 28.0), if usual && k == KEEP { Pane::Chosen } else { Pane::Tile }, 9.0) });
+            }
+            // Pages on the left, what they hold on the right.
+            v.push(glass(123, at(16.0, 292.0, 828.0, 132.0), Pane::Well, 18.0));
+            for (i, t) in ["Giọng đọc", "Phông chữ", "Màu và ngôn ngữ"].into_iter().enumerate() { v.push(Node { label: t.into(), px: 13.0, act: Some(Act::Tab(i as u8)), ..glass(24 + i as u16, at(26.0, 301.0 + 39.0 * i as f32, 150.0, 35.0), if self.tab == i as u8 { Pane::Chosen } else { Pane::Tile }, 10.0) }); }
+            let pane = |on| if on { Pane::Chosen } else { Pane::Tile };
+            match self.tab {
+                0 => for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate() { let (dx, on) = (190.0 + 129.6 * i as f32, o.name == p.voice); let k = i as u16; use config::{Gender::*, Region::*};
+                    v.push(Node { act: Some(Act::Voice(o.name.clone())), ..glass(51 + k, at(dx, 301.0, 121.6, 113.0), pane(on), 13.0) });
+                    let busy = on && self.s.sampling.load(Relaxed); v.push(text(130 + k, at(dx, 311.0, 121.6, 30.0), if busy { "♪" } else { "▶" }, 18.0, 1.0)); v.push(Node { font, ..text(135 + k, at(dx, 345.0, 121.6, 26.0), &o.name, 15.5, 1.0) });
+                    v.push(text(145 + k, at(dx, 374.0, 121.6, 20.0), &format!("{} · {}", if o.gender == Male { "Nam" } else { "Nữ" }, match o.region { North => "miền Bắc", Central => "miền Trung", South => "miền Nam" }), 11.5, 0.95)); },
+                1 => for (i, f) in Font::ALL.iter().enumerate() { let (dx, dy) = (190.0 + 216.0 * (i % 3) as f32, 301.0 + 59.5 * (i / 3) as f32); let k = i as u16;
+                    v.push(Node { act: Some(Act::Font(*f)), ..glass(41 + k, at(dx, dy, 208.0, 53.5), pane(*f == font), 12.0) });
+                    v.push(Node { font: *f, ..text(130 + k, at(dx, dy + 4.0, 208.0, 28.0), "Phụ đề Việt", 18.0, 1.0) }); v.push(text(136 + k, at(dx, dy + 32.0, 208.0, 16.0), f.name(), 11.0, 0.95)); },
+                _ => { for (i, l) in self.t.look.iter().enumerate() { v.push(Node { label: l.name.clone(), px: 13.0, font, act: Some(Act::Look(l.key.clone())), ..glass(31 + i as u16, at(190.0 + 108.0 * i as f32, 301.0, 100.0, 46.0), Pane::Look(i, i == look), 12.0) }); }
+                    v.push(Node { left: true, ..text(130, at(192.0, 351.0, 500.0, 16.0), "Khi nói tiếng Việt vào micro, dịch sang", 11.5, 0.95) });
+                    for (i, r) in REPLY.iter().enumerate() { v.push(Node { label: r.1.into(), px: 13.0, font, act: Some(Act::Reply(r.0)), ..glass(61 + i as u16, at(190.0 + 129.6 * i as f32, 371.0, 121.6, 43.0), pane(r.0 == p.reply), 12.0) }); } }
+            }
         }
         v
     }
@@ -164,7 +198,7 @@ impl Ui {
     /// The gallery opens under the card when there is no room above it.
     fn below(&self) -> bool {
         let Some(g) = &self.g else { return false }; let k = g.win.scale_factor() as f32; let Ok(o) = g.win.outer_position() else { return false };
-        let top = g.win.current_monitor().map_or(0, |m| m.position().y); (o.y as f32 + (CY - 90.0 - PH) * k) < top as f32
+        let top = g.win.current_monitor().map_or(0, |m| m.position().y); (o.y as f32 + (CY - 96.0 - PH) * k) < top as f32
     }
 
     /// Desktop rectangle behind everything that is showing, with room for the blur.
@@ -181,7 +215,7 @@ impl Ui {
     /// Starts, moves or stops the capture so that it runs only while there is glass to show.
     fn watch_desktop(&mut self) {
         if self.access_at.elapsed() > Duration::from_secs(5) { self.access_at = Instant::now(); let a = accessibility(); if a != self.access { self.access = a; if let Some(g) = &self.g { g.win.request_redraw(); } } }
-        let want = (!self.solid() || self.slide.is_some()) && !self.access.contrast && self.page.is_none() && std::env::var_os("KD_NOGLASS").is_none();
+        let want = (!self.solid() || self.panel) && !self.access.contrast && self.page.is_none() && std::env::var_os("KD_NOGLASS").is_none();
         let area = if want { self.area(&self.nodes()) } else { None };
         let Some(a) = area else { if self.live.take().is_some() { self.s.log("glass off"); self.live_at = Instant::now() - Duration::from_secs(60); self.resize(); } return };
         if self.live.as_ref().is_some_and(|l| l.follow(a)) { return; }
@@ -192,7 +226,7 @@ impl Ui {
 
     /// Puts the newest picture of the desktop behind the glass.
     fn refresh_glass(&mut self) {
-        let mut t = self.t.button.clone(); t.backdrop_blur = self.t.veil.blur_at(self.tone());
+        let mut t = self.t.button.clone(); t.backdrop_blur = self.blur();
         if let (Some(k), Some(g)) = (&self.page, &mut self.g) {      // a made-up desktop for the pictures and contrast tests
             let (w, h) = (g.back.width(), g.back.height()); let px: Vec<u8> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| {
                 if k == "black" { [0, 0, 0, 255] } else if k == "white" || x < w * 2 / 7 || y / 14 % 2 == 0 && x / 5 % 3 == 0 { [255u8; 4] } else { let n = (x / 40 * 7 + y / 40 * 13) % 5; [[40, 180, 250, 255], [230, 120, 40, 255], [250, 250, 250, 255], [60, 60, 220, 255], [20, 20, 24, 255]][n as usize] } }).collect();
@@ -214,23 +248,26 @@ impl Ui {
         match &n.skin {
             Skin::Flat(fill, a) => { let empty = fill[3] == 0.0;
                 // From `clear_until` outwards the card itself gives the text 4.5:1 over any page; closer to 0 an outline takes over.
-                let (v, set, light) = (self.t.veil, self.tone(), self.light()); let card = n.key == 1; let halo = if (card || matches!(n.key, 3 | 15)) && glass { v.halo_at(set) } else { 0.0 };
+                let (v, set) = (self.t.veil, self.tone()); let card = n.key == 1; let of_card = matches!(n.key, 1 | 3 | 15); let light = of_card && self.light(); let halo = if of_card && glass { v.halo_at(set) } else { 0.0 };
                 b.text_shadow.y = 0.0; b.text_shadow.blur = if halo > 0.0 { 5.0 } else { 2.0 };
-                let mut fill = *fill; if card || n.key == 20 { fill[..3].copy_from_slice(if light { &v.light } else { &v.dark }); if glass { fill[3] = v.at(if card { v.card } else { v.panel }, set); } }
-                let edge = if matches!(n.key, 71 | 72 | 78..=80) { 0.0 } else if glass && card { v.at(v.border, set) } else { 0.14 };
-                let ink = if light { v.text_dark } else { [255.0; 3] }; let rim = if light { [30.0, 40.0, 46.0] } else { [214.0, 226.0, 226.0] };
-                (b, Style { fill, border: if empty { [0.0; 4] } else { [rim[0], rim[1], rim[2], edge] }, top: [0.0; 4], bottom: [0.0; 4], shadow: [0.0, 0.0, 0.0, if empty || edge == 0.0 { 0.0 } else { 0.30 }],
+                let mut fill = *fill; if card { fill[..3].copy_from_slice(if light { &v.light } else { &v.dark }); if glass { fill[3] = v.at(v.card, set); } }
+                if matches!(n.key, 9 | 20) && glass { fill[3] = 0.80; }
+                let edge = if glass && card { v.at(v.border, set) } else { 0.14 };
+                let ink = if light { v.text_dark } else { [255.0; 3] }; let rim = if light { [30.0, 40.0, 46.0] } else { [214.0, 226.0, 226.0] }; let deep = matches!(n.key, 1 | 9 | 20);
+                let two = if let Act::Knob(k) = n.act.clone().unwrap_or(Act::Drag) { ARC[k as usize] } else { [[0.0; 4]; 2] };
+                (b, Style { fill, border: if empty { [0.0; 4] } else { [rim[0], rim[1], rim[2], edge] }, top: two[0], bottom: two[1], shadow: [0.0, 0.0, 0.0, if deep { 0.30 } else { 0.0 }],
                     label: [ink[0], ink[1], ink[2], if light { 1.0 - (1.0 - a) * 0.4 } else { *a }], shadow_y: 4.0, shadow_blur: 20.0, scale: 1.0, text_shadow: if light { -halo } else { halo }, depth: 0.0, sink: 0.0 }) }
-            Skin::Button(kind, look) => {
-                let l = &self.t.look[*look]; for f in [&mut b.primary.rest, &mut b.primary.hover, &mut b.primary.disabled] { f[..3].copy_from_slice(&l.tint); }
-                let back = if self.access.contrast { Backdrop::Solid } else { match l.back { Back::Dark => Backdrop::Dark, Back::Light => Backdrop::Light, Back::Solid => Backdrop::Solid } };
-                let st = if self.down == Some(n.key) { State::Pressed } else if self.hover == Some(n.key) { State::Hover } else { State::Rest };
-                let mut s = style(&b, *kind, st, back, calm);
-                if back == Backdrop::Dark && (glass || self.solid()) { s.fill = over_scrim(s.fill); }
-                // Pearl keeps its light body whatever is behind it, so its dark label always reads.
-                if back == Backdrop::Light { let f = s.fill; for (i, w) in [236.0, 238.0, 242.0].iter().enumerate() { s.fill[i] = w + (f[i] - w) * f[3]; } s.fill[3] = 0.94; }
-                (b, s)
-            }
+            Skin::Glass(p) => {
+                let (hot, held) = (n.act.is_some() && self.hover == Some(n.key), self.down == Some(n.key)); b.text_shadow.y = 0.0; let w = |a: f32| [255.0, 255.0, 255.0, a]; let k = |a: f32| [0.0, 0.0, 0.0, a];
+                let now = self.t.look.iter().position(|l| l.key == self.s.prefs.lock().unwrap().look).unwrap_or(0);
+                let (mut top, mut bottom, mut edge, mut shadow, mut ink) = match *p {
+                    Pane::Plate => (w(0.11), w(0.03), 0.42, 0.0, 255.0), Pane::Well => (k(0.30), k(0.14), 0.16, 0.0, 255.0), Pane::Tile => (w(0.19), w(0.07), 0.38, 0.30, 255.0),
+                    Pane::Chosen => { let (c, i) = self.tint(now); ([c[0], c[1], c[2], 0.96], [c[0] * 0.74, c[1] * 0.74, c[2] * 0.78, 0.90], 0.62, 0.42, i) }
+                    Pane::Look(l, on) => { let (c, i) = self.tint(l); ([c[0], c[1], c[2], 0.94], [c[0] * 0.72, c[1] * 0.72, c[2] * 0.76, 0.86], if on { 1.0 } else { 0.42 }, 0.36, i) }
+                    Pane::Glow(c) => (c, c, 0.0, 0.0, 255.0) };
+                if self.access.contrast { if matches!(p, Pane::Glow(_)) { top[3] = 0.0; } edge = if matches!(p, Pane::Tile | Pane::Chosen | Pane::Look(..)) { 1.0 } else { 0.5 }; shadow = 0.0; if !matches!(p, Pane::Chosen | Pane::Look(..)) { ink = 255.0; } }
+                if hot || held { let q = if held { 0.0 } else { 255.0 }; let m = if held { 0.16 } else { 0.12 }; for c in [&mut top, &mut bottom] { let a = c[3] + (1.0 - c[3]) * m; for i in 0..3 { c[i] = (c[i] * c[3] * (1.0 - m) + q * m) / a.max(0.001); } c[3] = a; } }
+                (b, Style { fill: [0.0; 4], border: w(edge), top, bottom, shadow: k(shadow), label: [ink, ink, ink, 1.0], shadow_y: 3.0, shadow_blur: 9.0, scale: if held && !calm { 0.97 } else { 1.0 }, text_shadow: 0.0, depth: 0.0, sink: 0.0 }) }
         }
     }
 
@@ -248,11 +285,13 @@ impl Ui {
             Act::Wake(Wake::Mode(m)) => { s.mode.store(m, Relaxed); s.edit(|t| { t.vi.clear(); t.status = ["Chỉ phụ đề", "Phụ đề và giọng", if sys::CAN_DUCK { "Tắt tiếng gốc" } else { sys::NO_DUCK }][m as usize].into() }); }
             Act::Wake(Wake::Duck) => { let d = !s.deep.fetch_xor(true, Relaxed); s.edit(|t| { t.vi.clear(); t.status = if !sys::CAN_DUCK { sys::NO_DUCK } else if d { "Tắt hẳn tiếng gốc khi đọc" } else { "Hạ nhỏ tiếng gốc khi đọc" }.into() }); }
             Act::Wake(Wake::Panel) => { self.tucked = false; self.panel = !self.panel; self.near_at = Instant::now(); s.log(format!("panel={}", self.panel)); }
-            Act::Wake(Wake::Redraw | Wake::Glass) | Act::Grip(_) | Act::Drag | Act::Slide(_) => {}
+            Act::Wake(Wake::Redraw | Wake::Glass) | Act::Grip(_) | Act::Drag => {}
             Act::Look(k) => { s.prefs.lock().unwrap().look = k; self.dirty = Some(Instant::now()); }
             Act::Font(f) => { s.prefs.lock().unwrap().font = f.key().into(); self.dirty = Some(Instant::now()); }
             Act::Tuck => { self.tucked = !self.tucked; self.panel = false; s.log(format!("hidden={}", self.tucked)); }
-            Act::Unveil => { { let mut p = self.s.prefs.lock().unwrap(); (p.tone, p.light) = (0, false); } self.dirty = Some(Instant::now()); }
+            Act::Knob(_) => {}
+            Act::Tab(t) => self.tab = t,
+            Act::Usual(k) => { let mut p = s.prefs.lock().unwrap(); match k { LOUD => { p.loud = 100; s.loud.store(100, Relaxed); } KEEP => { p.keep = None; *s.tried_at.lock().unwrap() = Some(Instant::now()); } _ => (p.tone, p.light) = (0, false) } drop(p); s.log(format!("usual {k}")); self.dirty = Some(Instant::now()); }
             Act::Reply(r) => { s.prefs.lock().unwrap().reply = r.into(); s.write_live(); self.dirty = Some(Instant::now()); }
             Act::Voice(v) => {
                 s.prefs.lock().unwrap().voice = v.clone(); self.dirty = Some(Instant::now()); s.sampling.store(true, Relaxed);
@@ -269,11 +308,11 @@ impl Ui {
     }
 
     fn draw(&mut self) {
-        let mark = if self.light() { [0.0, 120.0, 170.0, 1.0] } else { CYAN };
+        let mark = CYAN;
         self.refresh_glass(); let calm = !self.access.motion; let op = if self.glassy() || self.solid() { 1.0 } else { 0.0 }; let nodes = self.nodes(); let now = Instant::now(); let mut moving = false;
         let ready: Vec<_> = nodes.into_iter().map(|n| {
             let (b, to) = self.style_of(&n);
-            let st = if matches!(n.skin, Skin::Button(..)) {
+            let st = if !matches!(n.skin, Skin::Flat(..)) {
                 let a = self.anim.entry(n.key).or_insert(Anim { from: to, to, t0: now }); let ms = |a: &Anim| (now - a.t0).as_secs_f32() * 1000.0;
                 if a.to != to { a.from = transition(&b, a.from, a.to, ms(a), calm); a.to = to; a.t0 = now; }
                 moving |= ms(a) < b.transition_ms as f32 && !calm; transition(&b, a.from, a.to, ms(a), calm)
@@ -289,7 +328,7 @@ impl Ui {
         g.r.draw(&self.t.button, dpr, &g.soft, &tex.texture, &[], Paint::Clear);
         for (n, b, style) in &ready {
             g.r.draw(b, dpr, &g.soft, &tex.texture, &[Item { rect: n.rect.map(|v| (v * dpr).round()), style: *style, label: &n.label, focused: false, mark: n.mark.then_some(mark),
-                px: n.px, radius: n.radius, opacity: if n.opacity > 0.0 { n.opacity.max(op) } else { 0.0 }, wrap: n.wrap, font: n.font }], Paint::Keep);
+                px: n.px, radius: n.radius, opacity: if n.opacity > 0.0 { n.opacity.max(op) } else { 0.0 }, wrap: n.wrap, font: n.font, left: n.left, art: n.art }], Paint::Keep);
         }
         if let Some(f) = std::env::var_os("KD_SNAP") { if self.live.as_ref().is_some_and(|l| l.frames() == 20) || self.shoot.is_some() {
             let f = self.shoot.take().map_or(f.clone(), |n| { let mut p = f; p.push(format!("{n}.png")); p });
@@ -297,12 +336,12 @@ impl Ui {
             let (mut dpr, mut soft, mut size) = (dpr, &g.soft, (g.back.width(), g.back.height())); let own;
             if let Some(px) = self.page.as_ref().filter(|p| p.ends_with(".bgra")).and_then(|p| std::fs::read(p).ok()) {
                 dpr = std::env::var("KD_SNAP_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0); size = ((W * dpr) as u32, (H * dpr) as u32);
-                let mut b = self.t.button.clone(); b.backdrop_blur = self.t.veil.blur_at(self.tone()); let back = backdrop(&g.r, size.0, size.1);
+                let mut b = self.t.button.clone(); b.backdrop_blur = self.blur(); let back = backdrop(&g.r, size.0, size.1);
                 g.r.q.write_texture(back.as_image_copy(), &px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.0 * 4), rows_per_image: None }, back.size()); own = g.r.soften(&b, dpr, &back, None); soft = &own;
             }
             let t = g.r.canvas(size.0, size.1); let mut p = Paint::Backdrop;
             for (n, b, style) in &ready { g.r.draw(b, dpr, soft, &t, &[Item { rect: n.rect.map(|v| (v * dpr).round()), style: *style, label: &n.label, focused: false, mark: n.mark.then_some(mark),
-                px: n.px, radius: n.radius, opacity: if n.opacity > 0.0 { n.opacity.max(op) } else { 0.0 }, wrap: n.wrap, font: n.font }], p); p = Paint::Keep; }
+                px: n.px, radius: n.radius, opacity: if n.opacity > 0.0 { n.opacity.max(op) } else { 0.0 }, wrap: n.wrap, font: n.font, left: n.left, art: n.art }], p); p = Paint::Keep; }
             g.r.save(&t, std::path::Path::new(&f));
         } }
         g.r.q.present(tex); if moving { g.win.request_redraw(); }
@@ -313,7 +352,7 @@ impl Ui {
         let v: serde_json::Value = serde_json::from_str(line).unwrap(); let (f, b) = (|k: &str| v[k].as_f64().map(|x| x as f32), |k: &str| v[k].as_bool());
         if let (Some(w), Some(h)) = (f("w"), f("h")) { self.set_size(w, h); }
         { let mut p = self.s.prefs.lock().unwrap(); if let Some(x) = v["look"].as_str() { p.look = x.into(); } if let Some(x) = v["font"].as_str() { p.font = x.into(); } if let Some(x) = v["voice"].as_str() { p.voice = x.into(); } }
-        if let Some(t) = f("tone") { self.set_tone(t as i8); } if let Some(x) = b("panel") { self.panel = x; } if let Some(x) = b("bare") { self.tucked = x; }
+        if let Some(t) = f("tone") { self.set_tone(t as i8); } if let Some(k) = f("keep") { self.s.prefs.lock().unwrap().keep = (k >= 0.0).then_some(k as u8); } if let Some(x) = f("tab") { self.tab = x as u8; } if let Some(x) = f("loud") { self.s.prefs.lock().unwrap().loud = x as u8; } if let Some(x) = b("panel") { self.panel = x; } if let Some(x) = b("bare") { self.tucked = x; }
         for (k, a) in [("on", &self.s.on), ("mic", &self.s.mic), ("busy", &self.s.sampling)] { if let Some(x) = b(k) { a.store(x, Relaxed); } }
         self.near_at = Instant::now(); if let Some(x) = v["text"].as_str() { let x = x.to_string(); self.s.edit(|t| *t = Text { vi: x, ..Default::default() }); }
         self.shoot = v["name"].as_str().map(String::from); if let Some(g) = &self.g { g.win.request_redraw(); }
@@ -332,12 +371,6 @@ impl Ui {
         let to = PhysicalPosition::new(o.x + if m & 1 != 0 { ((w - z.0) * d).round() as i32 } else { 0 }, o.y + if m & 2 != 0 { ((h - z.1) * d).round() as i32 } else { 0 });
         if m & 3 != 0 && win.outer_position().is_ok_and(|q| q != to) { win.set_outer_position(to); }
     }
-}
-
-/// A dark film between the desktop and a see-through button, so that its white label reads over anything.
-fn over_scrim(f: Rgba) -> Rgba {
-    const S: Rgba = [22.0, 24.0, 32.0, 0.74]; let a = 1.0 - (1.0 - f[3]) * (1.0 - S[3]);
-    [0, 1, 2, 3].map(|i| if i == 3 { a } else { (f[i] * f[3] + S[i] * S[3] * (1.0 - f[3])) / a })
 }
 
 /// Stands in for the desktop until the first picture of it arrives, or when there is none.
@@ -381,7 +414,7 @@ impl ApplicationHandler<Wake> for Ui {
             match n.parse() { Ok(v) => self.set_tone(v), Err(_) if n.starts_with("keep") => {}
                 Err(_) if n.starts_with('{') => { self.stage(&n); self.step_at = Instant::now() + Duration::from_millis(250); return; }
                 Err(_) if n.starts_with("size_") => { let z: Vec<f32> = n.split('_').skip(1).filter_map(|v| v.parse().ok()).collect(); self.set_size(z[0], z[1]);
-                    self.s.on.store(true, Relaxed); self.s.edit(|t| t.vi = "Trước đây, họ có 159 tàu,\nnhiều tàu tốt được đóng với chi phí rất lớn.".into()); } Err(_) => self.act(el, Act::Unveil) }
+                    self.s.on.store(true, Relaxed); self.s.edit(|t| t.vi = "Trước đây, họ có 159 tàu,\nnhiều tàu tốt được đóng với chi phí rất lớn.".into()); } Err(_) => self.act(el, Act::Usual(TONE)) }
             let c = if self.light() { "light" } else { "dark" }; self.s.log(format!("step {n}, tone {} {c}", self.tone())); self.shoot = Some(format!("{n}-{c}")); if let Some(g) = &self.g { g.win.request_redraw(); }
         }
         let p = mouse().0;
@@ -392,9 +425,9 @@ impl ApplicationHandler<Wake> for Ui {
             self.grip = None; let z = self.s.prefs.lock().unwrap().size; self.s.log(format!("card {} x {}", z.0, z.1));
         }
         let o = win.outer_position().unwrap_or_default(); let (x, y) = ((p.x - o.x) as f32 / d, (p.y - o.y) as f32 / d);
-        if self.slide.is_some() {
+        if let Some(k) = self.knob {
             if self.finger.is_some() { return; }
-            if !mouse().1 { self.slide = None; self.down = None; self.s.log(format!("tone {}", self.tone())); } else { self.slide(x, y); }
+            if !mouse().1 { self.knob = None; self.down = None; self.s.log(format!("knob {k} at {:.0}, sound kept {:.1} dB, tone {}", self.knob_at(k), self.s.keep().1, self.tone())); } else { self.turn(x, y); }
             return;
         }
         let inside = |r: [f32; 4], m: f32| x >= r[0] - m && x < r[0] + r[2] + m && y >= r[1] - m && y < r[1] + r[3] + m;
@@ -423,7 +456,8 @@ impl ApplicationHandler<Wake> for Ui {
             WindowEvent::Moved(o) => if let Some(g) = &self.g { let d = g.win.scale_factor() as f32;
                 self.s.prefs.lock().unwrap().card = Some((o.x + (CX * d) as i32, o.y + (CY * d) as i32)); self.dirty = Some(Instant::now()); }
             WindowEvent::MouseWheel { delta, .. } if std::env::var_os("KD_MOUSE").is_none() => { let n = match delta { MouseScrollDelta::LineDelta(_, y) => y, MouseScrollDelta::PixelDelta(p) => p.y as f32 / 120.0 };
-                if matches!(self.hover, Some(76 | 77)) { let v = self.tone() as f32 + n; return self.set_tone(v.round().clamp(-100.0, 100.0) as i8); }
+                if let Some(k) = self.hover.filter(|h| (81..=83).contains(h)) { let k = (k - 81) as u8; let v = if k == TONE { return self.set_tone((self.tone() as f32 + n).round().clamp(-100.0, 100.0) as i8); } else { self.knob_at(k) + n * 2.0 }; return self.set_knob(k, v); }
+                if self.panel && self.hover.is_some() { return; }
                 let (w, h) = self.s.prefs.lock().unwrap().size; let k = 1.0 + n * 0.05;
                 // The wheel keeps the shape; it stops when either side reaches its limit.
                 let z = config::card_size(w * k, h * k); if (z.0 - w * k).abs() < 0.5 && (z.1 - h * k).abs() < 0.5 { self.set_size(w * k, h * k); } }
@@ -437,10 +471,10 @@ impl ApplicationHandler<Wake> for Ui {
                 let hit = self.nodes().into_iter().rev().find(|n| n.act.is_some() && x >= n.rect[0] && x < n.rect[0] + n.rect[2] && y >= n.rect[1] && y < n.rect[1] + n.rect[3]);
                 match t.phase {
                     TouchPhase::Started if self.finger.is_none() => if let Some(n) = hit { self.finger = Some((t.id, n.key)); self.down = Some(n.key);
-                        if let Some(Act::Slide(vertical)) = n.act { self.down = Some(73); self.slide = Some((vertical, y, self.tone())); self.slide(x, y); } }
-                    TouchPhase::Moved if self.finger.is_some_and(|f| f.0 == t.id) => self.slide(x, y),
+                        if let Some(Act::Knob(k)) = n.act { self.knob = Some(k); self.turn(x, y); } }
+                    TouchPhase::Moved if self.finger.is_some_and(|f| f.0 == t.id) => self.turn(x, y),
                     TouchPhase::Ended | TouchPhase::Cancelled if self.finger.is_some_and(|f| f.0 == t.id) => { let (_, key) = self.finger.take().unwrap(); self.down = None; self.near_at = Instant::now();
-                        if self.slide.take().is_none() && t.phase == TouchPhase::Ended { if let Some(a) = hit.filter(|n| n.key == key).and_then(|n| n.act) { self.act(el, a); } } }
+                        if self.knob.take().is_none() && t.phase == TouchPhase::Ended { if let Some(a) = hit.filter(|n| n.key == key).and_then(|n| n.act) { self.act(el, a); } } }
                     _ => {}
                 }
                 if let Some(g) = &self.g { g.win.request_redraw(); }
@@ -449,8 +483,7 @@ impl ApplicationHandler<Wake> for Ui {
                 let act = self.hover.and_then(|h| self.nodes().into_iter().find(|n| n.key == h)).and_then(|n| n.act);
                 match act {
                     Some(Act::Grip(m)) => { let o = self.g.as_ref().unwrap().win.outer_position().unwrap_or_default(); self.grip = Some((m, mouse().0, self.s.prefs.lock().unwrap().size, o)); }
-                    Some(Act::Slide(vertical)) => { let p = mouse().0; let w = &self.g.as_ref().unwrap().win;
-                        let y = (p.y - w.outer_position().unwrap_or_default().y) as f32 / w.scale_factor() as f32; self.slide = Some((vertical, y, self.tone())); self.down = Some(73); }
+                    Some(Act::Knob(k)) => { self.knob = Some(k); self.down = self.hover; }
                     Some(_) => self.down = self.hover,
                     // Moved here and not by Windows: with "show window contents while dragging" off, Windows would draw an outline
                     // around the whole transparent window, far larger than the card, and leave the card behind until release.
@@ -476,9 +509,7 @@ mod tests {
         let c: Vec<f32> = (0..3).map(|i| l(255.0 + (fill[i] - 255.0) * fill[3])).collect(); 1.05 / (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] + 0.05)
     }
     #[test]
-    fn slider_moves() {
-        assert_eq!([slide_to(false, 0, 0.0, -40.0, 0.0), slide_to(false, 0, 0.0, SW / 2.0, 90.0), slide_to(false, 0, 0.0, SW * 0.75, 0.0), slide_to(false, 0, 0.0, SW + 40.0, 0.0)], [-100, 0, 50, 100]);
-        assert_eq!([slide_to(true, -10, 300.0, 0.0, 280.0), slide_to(true, 10, 300.0, 0.0, 340.0), slide_to(true, 0, 300.0, 0.0, -900.0)], [10, -30, 100]);
+    fn tone_moves() {
         let k = |n, s, v| key_step(&Key::Named(n), s, v);
         assert_eq!([k(NamedKey::ArrowLeft, false, 0), k(NamedKey::ArrowUp, true, 0), k(NamedKey::PageDown, false, -98), k(NamedKey::ArrowRight, true, 98), k(NamedKey::Home, false, 60), k(NamedKey::End, false, 60), k(NamedKey::Tab, false, 60)],
             [Some(-1), Some(5), Some(-100), Some(100), Some(-100), Some(100), None]);
@@ -486,15 +517,20 @@ mod tests {
         // Going back and forth around 0 never changes the colours; only passing 15 on the other side does.
         let mut l = false; let seen: Vec<bool> = [0, 14, -14, 14, 15, 14, -14, 0, -15, -14, 14].iter().map(|x| { l = v.light_at(*x, l); l }).collect();
         assert_eq!(seen, [false, false, false, false, true, true, true, true, false, false, false]);
-        assert_eq!([tone_name(-100, false), tone_name(0, false), tone_name(100, true)], ["-100 · Tối đặc", "0 · Kính trong", "+100 · Sáng đặc"]);
+        assert_eq!([tone_name(-100, false), tone_name(0, false), tone_name(100, true)], ["Tối đặc", "Kính trong", "Sáng đặc"]);
         assert_eq!([v.halo_at(55), v.halo_at(-55), v.at(v.card, -100), v.at(v.card, 100)], [0.0, 0.0, 1.0, 1.0]);
+    }
+    #[test]
+    fn knob_turns_and_never_jumps_across_the_gap() {
+        let t = |x, y, now| turn_to(x, y, now).map(|v| v.round() as i32);
+        assert_eq!([t(-40.0, 40.0, 10.0), t(0.0, -50.0, 40.0), t(40.0, 40.0, 90.0)], [Some(0), Some(50), Some(100)]);
+        assert_eq!([t(2.0, 50.0, 3.0), t(-2.0, 50.0, 97.0), t(3.0, 4.0, 60.0)], [Some(0), Some(100), None]);
     }
     fn tokens() -> Tokens { Tokens::parse(include_str!("../../../glass.tokens.toml")).unwrap() }
     #[test]
     fn white_text_reads_over_a_white_page() {
         let t = Tokens::parse(include_str!("../../../glass.tokens.toml")).unwrap();
         let v = t.veil; let a = v.at(v.card, 55); assert!(worst([v.dark[0], v.dark[1], v.dark[2], a]) >= 4.5, "dark card");
-        assert!(worst(over_scrim(t.button.neutral.rest)) >= 4.5, "neutral {}", worst(over_scrim(t.button.neutral.rest)));
-        for l in t.look.iter().filter(|l| l.back == Back::Dark) { let f = [l.tint[0], l.tint[1], l.tint[2], t.button.primary.rest[3]]; assert!(worst(over_scrim(f)) >= 4.5, "{} {}", l.name, worst(over_scrim(f))); }
+        for l in t.look.iter().filter(|l| l.back == Back::Dark) { let f = l.tint.map(|c| c * 0.8); assert!(worst([f[0], f[1], f[2], 0.96]) >= 4.5, "{} {}", l.name, worst([f[0], f[1], f[2], 0.96])); }
     }
 }

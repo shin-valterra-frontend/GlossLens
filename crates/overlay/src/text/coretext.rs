@@ -39,13 +39,13 @@ impl Canvas {
         CTLine::with_attributed_string(&CFAttributedString::new(None, Some(&CFString::from_str(t)), Some(a.as_opaque())).unwrap())
     }}
     pub fn wide(&self, t: &str) -> f32 { unsafe { let n = std::ptr::null_mut(); self.line(t).typographic_bounds(n, n, n) as f32 } }
-    /// One line, centred between `top` and `bottom`. `cut` ends it with dots when it is too wide.
-    pub fn draw(&mut self, t: &str, top: i32, bottom: i32, cut: bool) {
+    /// One line, in the middle or at the left, centred between `top` and `bottom`. `cut` ends it with dots when it is too wide.
+    pub fn draw(&mut self, t: &str, top: i32, bottom: i32, cut: bool, left: bool) {
         let mut t = t.to_string();
         if cut && self.wide(&t) > self.w as f32 { while !t.is_empty() && self.wide(&format!("{t}…")) > self.w as f32 { t.pop(); } t.push('…'); }
         // Core Graphics counts up from the bottom; the letters stand on the baseline.
         let (up, down) = unsafe { (self.cur.ascent(), self.cur.descent()) }; let mid = self.h as f64 - (top + bottom) as f64 / 2.0;
-        CGContext::set_text_position(Some(&self.cg), ((self.w as f64 - self.wide(&t) as f64) / 2.0).round(), (mid - (up - down) / 2.0).round());
+        CGContext::set_text_position(Some(&self.cg), if left { 0.0 } else { ((self.w as f64 - self.wide(&t) as f64) / 2.0).round() }, (mid - (up - down) / 2.0).round());
         unsafe { self.line(&t).draw(&self.cg); }
     }
     /// Coverage of every pixel, 0 to 255.

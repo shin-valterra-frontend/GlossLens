@@ -100,9 +100,10 @@ pub fn duck(s: Arc<Shared>) {
         let quit = s.quit.load(Relaxed);
         // A short hold bridges the gap between two sentences.
         let talk = s.speaking.load(Relaxed) || s.spoke_at.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(250));
-        let want = if quit || !s.on.load(Relaxed) || s.mic.load(Relaxed) { 0.0 }
-            else if s.mode.load(Relaxed) == SILENT { a.mute_db } else if s.voice_on() && talk { if s.deep.load(Relaxed) { a.mute_db } else { a.duck_db } } else { 0.0 };
-        if want != to { from = cur; to = want; t0 = Instant::now(); s.log(format!("duck to {to} dB")); }
+        let trying = s.tried_at.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(1500)); let level = s.keep().1;
+        let want = if quit || s.mic.load(Relaxed) { 0.0 } else if trying { level } else if !s.on.load(Relaxed) { 0.0 }
+            else if s.mode.load(Relaxed) == SILENT { a.mute_db } else if s.voice_on() && talk { if s.deep.load(Relaxed) { a.mute_db } else { level } } else { 0.0 };
+        if want != to { from = cur; to = want; t0 = Instant::now(); if !trying { s.log(format!("duck to {to:.0} dB")); } }
         let dur = if to < from { a.duck_attack_ms } else { a.duck_release_ms };
         let g = ramp_gain(from, to, dur, t0.elapsed().as_millis() as u32); let db = 20.0 * g.log10();
         if (db - cur).abs() > 0.01 || (cur < 0.0 && last.elapsed() > Duration::from_millis(100)) {
