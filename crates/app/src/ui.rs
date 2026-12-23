@@ -194,6 +194,8 @@ impl Ui {
                 // Tick marks at -100, -50, 0, +50, +100 on the rail's left edge, and a glossy highlight on the thumb.
                 for (i, f) in [0.0f32, 0.25, 0.5, 0.75, 1.0].into_iter().enumerate() { let ty = CY + ch * f;
                     v.push(raw(76 + i as u16, [tx - 9.0, ty - 0.75, 6.0, 1.5], [200.0, 206.0, 214.0, 0.7], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 0.75, None)); }
+                // While it is dragged, a green halo lights up around the thumb.
+                if self.slider { v.push(raw(86, [tx - 11.0, ky - 22.0, 50.0, 50.0], [70.0, 220.0, 130.0, 0.32], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 25.0, None)); }
                 v.push(gl(71, [tx - 3.0, ky - 14.0, 28.0, 28.0], Pane::Tile, 14.0, Some(Act::Tone)));
                 v.push(raw(85,[tx + 1.0, ky - 9.0, 10.0, 6.0], [255.0, 255.0, 255.0, 0.9], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 3.0, None));
                 for (key, y, s) in [(72, CY - 22.0, "+100"), (73, CY + ch * 0.5 - 9.0, "0"), (74, CY + ch + 4.0, "-100")] {
