@@ -91,6 +91,7 @@ impl Shared {
         let _ = std::fs::write(self.live_file(), j.to_string());
     }
     pub fn save_prefs(&self) { self.prefs.lock().unwrap().save(&self.root.join("data/user_prefs.toml")); }
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn command_gain(&self, g: f32) { let mut q = self.gains.lock().unwrap(); q.push_back((Instant::now(), g)); while q.len() > 64 { q.pop_front(); } }
     /// Gain that applied to sound captured now.
     pub fn heard_gain(&self) -> f32 {

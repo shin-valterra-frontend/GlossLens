@@ -20,6 +20,11 @@ use) export KD_MT=gemma3:1b; W=/tmp/wav; mkdir -p $W; say -v '?' | grep -E 'en_U
   say -v Tingting -o $W/d.wav --data-format=LEI16@16000 '今天的天气很好，我们一起去公园散步吧。'
   export HF_HUB_CACHE="$PWD/models/hub" HF_HUB_OFFLINE=1
   python/bin/python3 -X utf8 tools/ci_mac.py $W/a.wav $W/b.wav $W/c.wav $W/d.wav 2>&1 | tee "$O/speech.txt"
-  KD_ASR_GPU=0 python/bin/python3 -X utf8 tools/ci_mac.py $W/a.wav 2>&1 | tee "$O/speech-cpu.txt"
-  (KD_AUTO=on KD_EXIT=75 GlossLens.app/Contents/MacOS/glosslens >"$O/app.out" 2>&1; echo "exit $?" >>"$O/app.out") & sleep 40; afplay $W/a.wav; afplay $W/b.wav; screencapture -x "$O/app.png"; wait; cp data/app.log "$O/app.log"; cp data/*.py.log "$O/"; sleep 3; ps ax | grep -E 'ollama|speech.py|tts.py' | grep -v grep >"$O/left-over.txt"; cat "$O/app.log";;
+  # The virtual Mac has no real graphics cores and 7 GB of memory, so the whole app runs here with small models: this proves the chain, not the speed.
+  export KD_ASR_GPU=0 KD_GGML="$PWD/models/ggml-base.bin"; [ -f "$KD_GGML" ] || curl -sL --fail -o "$KD_GGML" https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin
+  (KD_AUTO=on KD_EXIT=100 GlossLens.app/Contents/MacOS/glosslens >"$O/app.out" 2>&1; echo "exit $?" >>"$O/app.out") & P=$!
+  for i in $(seq 60); do grep -q 'speech ready' data/app.log 2>/dev/null && break; sleep 1; done; sleep 2
+  (sleep 9; screencapture -x "$O/app.png"; sleep 9; screencapture -x "$O/app2.png") & afplay $W/a.wav; sleep 1; afplay $W/b.wav; wait $P; cp data/app.log "$O/app.log"; cp data/*.py.log "$O/"
+  # A crash must leave nothing running.
+  KD_AUTO=on KD_EXIT=60 GlossLens.app/Contents/MacOS/glosslens & P=$!; sleep 25; ps ax | grep -cE 'ollama/ollama|speech.py|tts.py' >"$O/left-over.txt"; kill -9 $P; sleep 12; ps ax | grep -E 'ollama/ollama|speech.py|tts.py' | grep -v grep >>"$O/left-over.txt"; cat "$O/app.log" "$O/left-over.txt";;
 esac

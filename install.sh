@@ -26,7 +26,7 @@ if [ $YES = 0 ]; then read -r -p 'Sẽ tải khoảng 9 GB từ GitHub, PyPI, Hu
 step 1 'Python 3.12'
 PY="$R/python/bin/python3"
 if [ ! -x "$PY" ]; then get "$PY_URL" "$T/python.tgz" "$PY_SHA"; rm -rf "$T/python"; run tar -xzf "$T/python.tgz" -C "$T"; mv "$T/python" "$R/python"; fi
-export PYTHONNOUSERSITE=1 PYTHONUTF8=1; unset PYTHONHOME PYTHONPATH
+export HF_HUB_DISABLE_XET=1 PYTHONNOUSERSITE=1 PYTHONUTF8=1; unset PYTHONHOME PYTHONPATH
 
 step 2 'Thư viện nghe và đọc'
 run "$PY" -m pip install --disable-pip-version-check --no-warn-script-location --no-deps -q -r requirements-mac.txt
