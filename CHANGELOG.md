@@ -6,6 +6,8 @@
 - Nội dung dịch và giọng đọc vẫn là tiếng Việt: danh sách trên chỉ áp dụng cho tiếng nguồn.
 - Nút bật tắt (Nghe/Đọc, Nhấn từ, Bỏ menu): bật thì xanh sáng, tắt thì tím đỏ.
 - Nút Trọn đoạn bị bỏ: đoạn văn đang đọc luôn được lấy trọn, kể cả phần chạy quá mép kính.
+- Chọn một ngôn ngữ thì giao diện, phụ đề và giọng đọc đều chuyển sang ngôn ngữ đó; tiếng nguồn đã đúng ngôn ngữ đó thì không dịch, không đọc lại.
+- Thêm giao diện và giọng đọc tiếng Đức. Giọng tiếng Trung, Đức, Nhật, Hàn, Pháp cần gói giọng Windows; máy thiếu giọng sẽ được báo, không đọc.
 
 ## 0.1.0, 23 December 2026
 
