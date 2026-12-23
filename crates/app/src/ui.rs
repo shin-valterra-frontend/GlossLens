@@ -191,15 +191,12 @@ impl Ui {
                 let gl = |key: u16, r: [f32; 4], p: Pane, radius: f32, act: Option<Act>| Node { key, rect: r, skin: Skin::Glass(p), label: String::new(), px: 12.0, radius, opacity: sa, art: Art::Sheet, act, ..base.clone() };
                 v.push(gl(70, [tx, CY, 22.0, ch], Pane::Well, 11.0, Some(Act::Tone)));
                 v.push(gl(75, [tx + 4.0, ky, 14.0, CY + ch - ky], Pane::Chosen, 7.0, None));
-                // Tick marks at -100, -50, 0, +50, +100 on the rail's left edge, and a glossy highlight on the thumb.
-                for (i, f) in [0.0f32, 0.25, 0.5, 0.75, 1.0].into_iter().enumerate() { let ty = CY + ch * f;
-                    v.push(raw(76 + i as u16, [tx - 9.0, ty - 0.75, 6.0, 1.5], [200.0, 206.0, 214.0, 0.7], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 0.75, None)); }
+                // Everything is centred on the rail's axis (tx + 11): the halo, the thumb and its gloss. No numbers, no ticks.
+                let axis = tx + 11.0;
                 // While it is dragged, a green halo lights up around the thumb.
-                if self.slider { v.push(raw(86, [tx - 11.0, ky - 22.0, 50.0, 50.0], [70.0, 220.0, 130.0, 0.32], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 25.0, None)); }
-                v.push(gl(71, [tx - 3.0, ky - 14.0, 28.0, 28.0], Pane::Tile, 14.0, Some(Act::Tone)));
-                v.push(raw(85,[tx + 1.0, ky - 9.0, 10.0, 6.0], [255.0, 255.0, 255.0, 0.9], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 3.0, None));
-                for (key, y, s) in [(72, CY - 22.0, "+100"), (73, CY + ch * 0.5 - 9.0, "0"), (74, CY + ch + 4.0, "-100")] {
-                    v.push(Node { key, rect: [tx - 6.0, y, 60.0, 18.0], skin: flat([0.0; 4], [0.0; 4], with(self.page_ink(&p).text, 0.9)), label: s.into(), px: 11.0, left: true, opacity: sa, ..base.clone() }); }
+                if self.slider { v.push(raw(86, [axis - 26.0, ky - 26.0, 52.0, 52.0], [70.0, 220.0, 130.0, 0.32], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 26.0, None)); }
+                v.push(gl(71, [axis - 14.0, ky - 14.0, 28.0, 28.0], Pane::Tile, 14.0, Some(Act::Tone)));
+                v.push(raw(85, [axis - 6.0, ky - 9.0, 12.0, 5.0], [255.0, 255.0, 255.0, 0.9], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 2.5, None));
             }
             // Every edge and corner of the card can be pulled. The targets are as wide as Windows' own.
             let (e, c) = (10.0, 26.0); let (l, t, rr, b) = (CX, CY, CX + cw, CY + ch);
