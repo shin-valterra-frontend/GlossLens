@@ -205,6 +205,11 @@ def main():
     if not settings().get("reading"): mt.unload(MT)       # give the VRAM back, unless the reading mode is using it
 code = 0
 try: main()
-except Exception as e: emit("error", text=str(e)); code = 1
+except Exception as e:
+    code = 1
+    try: emit("error", text=str(e))
+    except OSError: pass        # the app itself is gone, so nobody reads this any more
 if MAC and PACKED: [p.terminate() for p in mt.mine]      # Windows ends it together with the app
-sys.stdout.flush(); os._exit(code)  # the reader thread may still be blocked on stdin
+try: sys.stdout.flush()
+except OSError: pass
+os._exit(code)  # the reader thread may still be blocked on stdin

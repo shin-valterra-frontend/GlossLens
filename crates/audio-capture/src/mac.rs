@@ -25,15 +25,20 @@ define_class!(
     unsafe impl SCStreamOutput for Ear {
         #[unsafe(method(stream:didOutputSampleBuffer:ofType:))]
         fn output(&self, _: &SCStream, b: &CMSampleBuffer, kind: SCStreamOutputType) {
-            if kind == SCStreamOutputType::Audio { if let Some(x) = unsafe { samples(b) } { (self.ivars().f.lock().unwrap())(&x); } }
+            let audio = kind == SCStreamOutputType::Audio; let n = &COUNT[!audio as usize]; if n.fetch_add(1, Relaxed) == 0 { note(if audio { "first sound block" } else { "first picture" }); }
+            if audio { match unsafe { samples(b) } { Some(x) => (self.ivars().f.lock().unwrap())(&x), None => if COUNT[2].fetch_add(1, Relaxed) == 0 { note("a sound block without readable samples"); } } }
         }
     }
     unsafe impl SCStreamDelegate for Ear {
         #[unsafe(method(stream:didStopWithError:))]
-        fn stopped(&self, _: &SCStream, _: &NSError) { self.ivars().dead.store(true, Relaxed); }
+        fn stopped(&self, _: &SCStream, e: &NSError) { note(&format!("stopped: {}", e.localizedDescription())); self.ivars().dead.store(true, Relaxed); }
     }
 );
 impl Ear { fn new(e: Ears) -> Retained<Self> { let this = Self::alloc().set_ivars(e); unsafe { msg_send![super(this), init] } } }
+
+/// Blocks of sound, pictures, and blocks that could not be read, since the start. In test runs the first of each is told on stderr.
+static COUNT: [std::sync::atomic::AtomicU32; 3] = [const { std::sync::atomic::AtomicU32::new(0) }; 3];
+fn note(t: &str) { if std::env::var_os("KD_EXIT").is_some() { eprintln!("sound capture: {t}"); } }
 
 /// Stereo samples of one block. macOS hands over one buffer for each channel.
 unsafe fn samples(b: &CMSampleBuffer) -> Option<Vec<f32>> {
@@ -60,9 +65,11 @@ fn computer(f: Heard, dead: Arc<AtomicBool>) -> Result<Held, String> {
         let Some(d) = c.displays().firstObject() else { let _ = tx.send(Err("no display".into())); return };
         let filter = SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &d, &NSArray::new());
         let conf = SCStreamConfiguration::new(); conf.setCapturesAudio(true); conf.setExcludesCurrentProcessAudio(true); conf.setSampleRate(SR as isize); conf.setChannelCount(2);
-        conf.setWidth(2); conf.setHeight(2); conf.setMinimumFrameInterval(CMTime::new(1, 1));      // the picture is not used
+        conf.setWidth(128); conf.setHeight(72); conf.setMinimumFrameInterval(CMTime::new(1, 1));      // the picture is not used
+        // Taking the pictures as well keeps macOS from complaining about frames nobody wants.
         let ear = Ear::new(ears); let s = SCStream::initWithFilter_configuration_delegate(SCStream::alloc(), &filter, &conf, Some(ProtocolObject::from_ref(&*ear)));
-        if let Err(e) = s.addStreamOutput_type_sampleHandlerQueue_error(ProtocolObject::from_ref(&*ear), SCStreamOutputType::Audio, Some(&DispatchQueue::new("glosslens.sound", None))) { let _ = tx.send(Err(e.localizedDescription().to_string())); return; }
+        let q = DispatchQueue::new("glosslens.sound", None);
+        for kind in [SCStreamOutputType::Audio, SCStreamOutputType::Screen] { if let Err(e) = s.addStreamOutput_type_sampleHandlerQueue_error(ProtocolObject::from_ref(&*ear), kind, Some(&q)) { let _ = tx.send(Err(e.localizedDescription().to_string())); return; } }
         let held = Mutex::new(Some(Held(s.clone(), ear)));
         s.startCaptureWithCompletionHandler(Some(&RcBlock::new(move |e: *mut NSError| { let Some(h) = held.lock().unwrap().take() else { return };
             let _ = tx.send(match e.as_ref() { Some(e) => Err(e.localizedDescription().to_string()), None => Ok(h) }); })));

@@ -1,0 +1,87 @@
+# Bàn giao: làm tiếp trên MacBook
+
+Viết ngày 23/12/2026. Đọc file này trước, rồi tới [DAC-TA.md](../DAC-TA.md) khi cần chi tiết. Mọi phần đã làm nằm ở nhánh `main`.
+
+## GlossLens là gì
+
+App máy tính dịch tiếng nước ngoài sang tiếng Việt ngay lúc nghe: phụ đề trên khung kính trong, giọng Việt đọc, tiếng gốc tự nhỏ lại. Chạy hoàn toàn trên máy, không gửi gì lên mạng. App viết bằng Rust (winit, wgpu, không webview), phần nhận dạng, dịch và đọc là các tiến trình Python trong `workers/`. Người dùng chỉ bật hoặc tắt, còn lại app tự lo và tự hồi phục.
+
+## Đang ở đâu
+
+| Phần | Windows | Mac chip Apple |
+|---|---|---|
+| Cửa sổ, kính, phông chữ, bảng ba núm | xong, đã duyệt | chạy được trên máy Mac ảo macOS 15 và 26 |
+| Nghe tiếng máy tính | xong | **chưa nghe được trên máy ảo**, xem bên dưới |
+| Micro | xong, chưa thử micro USB thật | viết rồi, chưa thử |
+| Nhận dạng tiếng nói | faster-whisper large-v3-turbo | whisper.cpp, cùng model. Ra đúng chữ Anh, Nhật khi thử riêng; chưa đo tốc độ trên M1 thật |
+| Dịch | Gemma 4 12B, máy yếu dùng Index-Translate 2B | Gemma 4 E4B, chưa chạy thật trên Mac (máy ảo chỉ có 7 GB) |
+| Giọng đọc | VieNeu, 12 giọng, mỗi người nói một giọng | chạy được, tiếng đầu tiên sau khoảng 0,3 giây trên máy ảo |
+| Hạ tiếng gốc khi đọc | xong, tự động hoặc xoay núm | **chưa có**, bảng tùy chọn ghi rõ điều này |
+| Đang đọc (dịch chữ dưới kính) | chạy với trang tiếng Anh, giao diện chưa duyệt | chưa có |
+| Lệnh cài | `install.cmd` | `install.sh`, chạy trọn 6 bước trên máy ảo với model dịch nhỏ |
+
+## Việc đầu tiên trên MacBook
+
+Máy cần macOS 14 trở lên, 16 GB bộ nhớ, khoảng 14 GB ổ đĩa trống. Xem bản macOS: bấm quả táo, "Giới thiệu về máy Mac này".
+
+```bash
+xcode-select --install                 # nếu chưa có công cụ dòng lệnh
+curl https://sh.rustup.rs -sSf | sh    # Rust, để tự build
+git clone https://github.com/shin-valterra-frontend/GlossLens.git && cd GlossLens
+bash install.sh                        # tải khoảng 9 GB; chưa có bản dựng sẵn nên bước này tự build app
+```
+
+Mở app, bật quyền **Ghi màn hình** cho GlossLens trong Cài đặt hệ thống, mục Quyền riêng tư và bảo mật, rồi mở lại app. Mỗi lần build lại, app có chữ ký mới nên macOS có thể hỏi quyền lại.
+
+Thử theo thứ tự, vì bước sau cần bước trước:
+
+1. **Nghe tiếng máy:** mở một video tiếng Anh, bấm **Bật dịch**. Nhật ký ở `data/app.log`. Muốn xem app có nhận được âm thanh không, chạy
+   `KD_AUTO=on KD_EXIT=60 GlossLens.app/Contents/MacOS/glosslens` trong Terminal: nó in `sound capture: first sound block`, và `heard up to ...` trong `data/app.log`. Nếu không có dòng nào thì lỗi ở `crates/audio-capture/src/mac.rs`.
+2. **Tốc độ:** đo từ lúc dứt câu tới lúc có chữ và có tiếng (các dòng `final`, `vi`, `first audio` trong `data/app.log`). Chậm quá thì thử model nghe nhỏ hơn qua `KD_GGML`, hoặc model dịch khác qua `KD_MT`.
+3. **Kính:** kéo khung qua video toàn màn hình, xoay núm nền từ -100 tới +100, xem khung có mượt không (màn hình Retina nhiều điểm ảnh gấp bốn).
+4. **Phím tắt** Control+Option+D, S, 1, 2, 3; micro hai chiều; giọng đọc tiếng nước ngoài (dùng giọng của macOS).
+5. Đóng app và tắt đột ngột app: không được để lại `ollama` hay `speech.py` chạy ngầm.
+
+## Lỗi đang tìm: Mac chưa nghe được tiếng
+
+- Trên máy Mac ảo của GitHub, luồng thu âm mở được mà không báo lỗi, nhưng trong 99 giây không có khối âm thanh nào tới app, dù `afplay` phát bình thường và quyền ghi màn hình là có.
+- Chưa biết lỗi do app hay do máy ảo dùng loa ảo. Máy thật sẽ trả lời ngay.
+- Đã đổi để thử: khung hình 128x72 thay cho 2x2, nhận cả luồng hình, và in ra khối đầu tiên hoặc lý do dừng. Kết quả nằm ở nhánh `results-macos-15` và `results-macos-26`, file `app.out` và `app.log`.
+- Nếu ScreenCaptureKit vẫn im trên máy thật, đường khác là Core Audio process tap (macOS 14.4 trở lên). Đường này cũng cho phép hạ tiếng gốc: tắt tiếng app khác rồi app tự phát lại nhỏ hơn.
+
+## Chưa chốt
+
+**Chờ chủ dự án trả lời**
+1. Kiểu nhấn từ quan trọng ở chế độ Đang đọc: đậm và đổi màu, hay tô bút dạ. Đề xuất: đậm và đổi màu.
+2. Khi nền kính ở -100 hoặc +100, ảnh trong bài bị che luôn hay giữ hiện rõ. Đề xuất: giữ ảnh, chấp nhận đôi khi đoán sai vùng ảnh.
+3. Duyệt mẫu Đang đọc lần 2, mã nguồn ở [docs/mau/dang-doc-mau-2.html](mau/dang-doc-mau-2.html). Khung như khung phụ đề, thanh nền -100 tới +100, bỏ khung xanh, bản dịch thay đúng chỗ chữ gốc, tiêu đề và ý chính nổi bật. App chưa đổi theo mẫu này.
+
+**Việc còn lại, đã rõ cách làm**
+- Đang đọc: thêm phông Be Vietnam Pro Regular và ExtraBold, tô lại nền lên chữ gốc, sửa "Ẩn nút" còn để lại thanh trên đầu kính.
+- Đang đọc trên Mac: dùng Vision của Apple để nhận chữ (`crates/lens/src/mac.rs` còn trống). Bộ nhận chữ của Windows chỉ có tiếng Anh trên máy phát triển.
+- Hạ tiếng gốc trên Mac, xem phần process tap ở trên.
+- Bản dựng sẵn cho Mac: chép `GlossLens-mac.zip` từ nhánh kết quả vào `bin/`, rồi README mới công bố lệnh cài cho Mac.
+- README, phim demo chưa nói tới dịch từng vế, đa giọng và Đang đọc.
+- `install.ps1` đã đổi theo các model mới nhưng chưa thử lại trên một máy sạch.
+
+**Chưa đo được bao giờ**
+- Podcast người thật (các bài thử đa giọng dùng giọng máy, ngưỡng nam nữ là 165 Hz); độ chính xác tiếng Nhật, Trung, Hàn; micro USB thật; video DRM; nhiều màn hình; màn hình cảm ứng; máy Windows thứ hai.
+
+## Đã chốt, đừng làm lại
+
+- Tên GlossLens, giấy phép MIT, repo công khai. Commit dùng địa chỉ noreply của GitHub, không đưa email hay tên thật vào repo.
+- Giao diện: bảng "bàn chỉnh âm" ba núm trên nhiều lớp kính, mọi nút là chữ nhật bo tròn, không dùng viên thuốc. Thiết kế mới phải đưa mẫu bấm được để duyệt trước khi sửa app.
+- Phông thẳng, cứng cáp: Be Vietnam Pro mặc định, Montserrat, Barlow. Ba phông cũ xếp sau.
+- Giọng: chỉ thêm, không bỏ. Adam, Đức Trí, Mỹ Duyên, Trúc Ly phải còn. Kim Thanh đã bị loại.
+- Dịch và đọc theo từng vế, mỗi người nói một giọng, tự chọn model theo phần cứng.
+- Không ghi âm lưu trữ, không gửi âm thanh lên mạng, không can thiệp nội dung app nguồn. Lời nói không được ghi vào nhật ký, trừ khi chạy thử.
+- Tải model hoặc file lớn phải hỏi trước, nói rõ nguồn và dung lượng.
+
+## Bản đồ mã nguồn
+
+- Phần khác nhau giữa hai hệ điều hành nằm thành cặp: `crates/app/src/sys/{win,mac}.rs`, `crates/overlay/src/live/{win,mac}.rs` (hình sau kính), `crates/overlay/src/text/{gdi,coretext}.rs` (chữ), `crates/audio-capture/src/{win,mac}.rs`, `crates/mixer/src/{win,mac}.rs`, `crates/lens/src/{win,mac}.rs`.
+- Giao diện: `crates/app/src/ui.rs`, hiệu ứng: `crates/overlay/src/glass.wgsl`, số liệu thiết kế: `glass.tokens.toml`, giọng và âm lượng: `runtime.toml`.
+- Nghe, dịch, đọc: `workers/speech.py` (trên Mac gọi `whisper_mac.py`), `mt.py`, `diar.py`, `tts.py`, `lens.py`.
+- Kiểm thử chung: `cargo test`. Trên Windows: `m0/test_clicks.py`, `test_veil.py`, `test_guard.py`, `e2e.py`. Trên Mac: `tools/ci_mac.sh` với `build`, `look`, `install`, `use`.
+- Đẩy lên nhánh `macos` thì GitHub tự build và thử trên hai máy Mac ảo, kết quả về nhánh `results-macos-15` và `results-macos-26`.
+- Sau khi sửa mã chạy trên Windows: `bash tools/build_public.sh` để cập nhật `bin/glosslens.exe` trước khi đẩy `main`.
