@@ -1,0 +1,22 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "glosslens"
+path = "src/main.rs"
+
+[dependencies]
+audio-capture.workspace = true
+mixer.workspace = true
+config = { path = "../config" }
+tts = { path = "../tts" }
+overlay = { path = "../overlay" }
+glass-tokens = { path = "../glass-tokens" }
+serde.workspace = true
+serde_json = "1"
+winit = "0.30"
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "dx12", "wgsl"] }
+pollster = "1"
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Foundation_Collections", "Media_Core", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Media_SpeechSynthesis", "Storage_Streams"] }

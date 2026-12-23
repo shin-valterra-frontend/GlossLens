@@ -1,0 +1,10 @@
+[package]
+name = "m0-overlay"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+winit = "0.30"
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "dx12", "wgsl"] }
+pollster = "1"
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }

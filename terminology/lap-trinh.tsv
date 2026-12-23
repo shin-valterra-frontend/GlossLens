@@ -1,0 +1,22 @@
+# từ gốc	cách dịch	ghi chú. Thêm dòng mới tùy ý. Đổi tên file thành _tên để tắt.
+memory leak	rò rỉ bộ nhớ	
+thread	luồng	
+cache miss	trượt bộ nhớ đệm	
+pull request	pull request	giữ nguyên
+build	bản build	
+deploy	triển khai	
+commit	commit	giữ nguyên
+framework	framework	giữ nguyên
+latency	độ trễ	
+throughput	thông lượng	
+garbage collector	bộ dọn rác	
+race condition	lỗi tranh chấp	
+refactor	tái cấu trúc	
+open source	mã nguồn mở	
+large language model	mô hình ngôn ngữ lớn	
+token	token	giữ nguyên
+prompt	câu lệnh	
+fine-tuning	tinh chỉnh	
+inference	suy luận	
+backend	backend	giữ nguyên
+frontend	frontend	giữ nguyên

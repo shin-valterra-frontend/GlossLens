@@ -1,0 +1,63 @@
+//! What the user chose. Saved to `data/user_prefs.toml` on every change; a damaged file just means defaults.
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    pub look: String, pub font: String, pub voice: String,
+    /// Language for replies in microphone mode: "auto" answers in the last foreign language heard.
+    pub reply: String,
+    /// Subtitle background, -100 solid dark, 0 clear, 100 solid light. High contrast in Windows is always solid dark.
+    pub tone: i8,
+    /// Light card with dark text. Kept because close to 0 it depends on which side the slider came from.
+    pub light: bool,
+    /// Width and height of the subtitle card in logical pixels. The type size follows from them.
+    pub size: (f32, f32),
+    /// Top-left corner of the subtitle card on the desktop, in physical pixels.
+    pub card: Option<(i32, i32)>,
+}
+impl Default for Prefs { fn default() -> Self {
+    Self { look: "blue".into(), font: "segoe".into(), voice: String::new(), reply: "auto".into(), tone: 0, light: false, size: (900.0, 102.0), card: None } } }
+
+pub const SIZE_MIN: (f32, f32) = (280.0, 56.0);
+pub const SIZE_MAX: (f32, f32) = (1380.0, 300.0);
+/// Any size the user drags to, kept inside what still looks right.
+pub fn card_size(w: f32, h: f32) -> (f32, f32) {
+    if !w.is_finite() || !h.is_finite() { return (900.0, 102.0); }
+    (w.clamp(SIZE_MIN.0, SIZE_MAX.0), h.clamp(SIZE_MIN.1, SIZE_MAX.1))
+}
+
+impl Prefs {
+    pub fn load(p: &Path) -> Self {
+        let mut s: Self = std::fs::read_to_string(p).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default();
+        // Older files had one scale for both and an on/off switch for the glass.
+        #[derive(Deserialize)] struct Old { glass: Option<bool>, scale: Option<f32>, size: Option<(f32, f32)> }
+        let old = std::fs::read_to_string(p).ok().and_then(|t| toml::from_str::<Old>(&t).ok());
+        if let Some(Old { scale: Some(k), size: None, .. }) = old { s.size = (900.0 * k, 102.0 * k); }
+        s.size = card_size(s.size.0, s.size.1);
+        s.tone = s.tone.clamp(-100, 100);
+        if s.tone == 0 && old.is_some_and(|o| o.glass == Some(false)) { s.tone = -100; }
+        s
+    }
+    pub fn save(&self, p: &Path) {
+        let tmp = p.with_extension("tmp");
+        if let Ok(t) = toml::to_string(self) { if std::fs::write(&tmp, t).is_ok() { let _ = std::fs::rename(&tmp, p); } }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn round_trip_and_damage() {
+        let p = std::env::temp_dir().join(format!("kd-prefs-{}.toml", std::process::id()));
+        let a = Prefs { look: "jade".into(), size: (640.0, 180.0), card: Some((-1200, 40)), ..Default::default() };
+        a.save(&p); assert_eq!(Prefs::load(&p), a);
+        for (t, want) in [("scale = 0.9", (810.0, 91.8)), ("size = [5000.0, 5.0]", (SIZE_MAX.0, SIZE_MIN.1)), ("size = [nan, 90.0]", (900.0, 102.0))] { std::fs::write(&p, t).unwrap(); assert_eq!(Prefs::load(&p).size, want); }
+        std::fs::write(&p, "\u{0}{{{").unwrap(); assert_eq!(Prefs::load(&p), Prefs::default());
+        for (text, want) in [("glass = false", -100), ("glass = true", 0), ("tone = 35", 35), ("tone = 120", 100), ("tone = 9000", 0), ("", 0)] { std::fs::write(&p, text).unwrap(); assert_eq!(Prefs::load(&p).tone, want, "{text}"); }
+        for (tone, light) in [(-100, false), (7, true), (-7, true), (100, true)] { let a = Prefs { tone, light, ..Default::default() }; a.save(&p); assert_eq!(Prefs::load(&p), a); }
+        let _ = std::fs::remove_file(&p);
+    }
+}

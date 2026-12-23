@@ -1,0 +1,38 @@
+# Values fixed or proposed by M0. See m0/KET-QUA-M0.md.
+[audio]
+asr_tap_mode = "session_duck_inverse_gain" # tap sits after session volume, measured in M0
+duck_db = -12.0
+mute_db = -60.0          # "Mute" preset: inaudible, never a real mute, so ASR still hears it
+duck_attack_ms = 80
+duck_release_ms = 250
+
+[tts_queue]
+max_age_ms = 5000        # counted from the end of the source utterance (provisional)
+tempo_max = 1.25
+drop_policy = "drop_audio_keep_sub"
+
+# Southern Vietnamese voices first (owner's choice). Names are VieNeu v3 Turbo presets.
+[tts_voice]
+default = "Adam"
+precision = "int8"
+[[tts_voice.voices]]
+name = "Adam"
+gender = "male"
+region = "south"
+[[tts_voice.voices]]
+name = "Mỹ Duyên"
+gender = "female"
+region = "south"
+[[tts_voice.voices]]
+name = "Đức Trí"
+gender = "male"
+region = "south"
+[[tts_voice.voices]]
+name = "Trúc Ly"
+gender = "female"
+region = "north"
+[[tts_voice.voices]]
+name = "Anh Khôi"
+gender = "male"
+region = "north"
+precision = "fp32"       # int8 sounded less clear for this voice

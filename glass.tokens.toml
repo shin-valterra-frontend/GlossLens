@@ -1,0 +1,115 @@
+# Button values follow https://liquidglassdesign.com/blog/liquid-glass-button (read 23/12/2026).
+# Lengths are logical pixels. Colours are [r, g, b, alpha].
+[button]
+radius = 999.0
+min_height = 44.0
+pad_x = 24.0
+font_px = 16.0
+font_weight = 600
+backdrop_blur = 12.0
+backdrop_saturate = 1.6
+border_width = 1.0
+press_scale = 0.97
+transition_ms = 160
+focus_ring = { width = 2.0, offset = 3.0, color = [255, 255, 255, 1.0] }
+text_shadow = { y = 1.0, blur = 2.0, color = [0, 0, 0, 0.35] }
+
+[button.neutral]
+rest = [255, 255, 255, 0.18]
+hover = [255, 255, 255, 0.30]
+disabled = [255, 255, 255, 0.08]
+
+# Tint only the one primary action.
+[button.primary]
+rest = [10, 132, 255, 0.60]
+hover = [10, 132, 255, 0.72]
+disabled = [10, 132, 255, 0.08]
+
+[button.edge]
+border = [255, 255, 255, 0.45]
+top = [255, 255, 255, 0.60]
+top_pressed = [255, 255, 255, 0.40]
+bottom = [0, 0, 0, 0.10]
+shadow = { y = 6.0, blur = 20.0, color = [0, 0, 0, 0.18] }
+shadow_pressed = { y = 2.0, blur = 8.0, color = [0, 0, 0, 0.20] }
+
+[button.label]
+on_dark = [255, 255, 255, 1.0]
+on_light = [10, 10, 12, 1.0]
+disabled_alpha = 0.55
+
+# Reduced transparency or high contrast: solid, no blur.
+[button.fallback]
+fill = [28, 28, 30, 1.0]
+border = [255, 255, 255, 1.0]
+
+# Thickness of the button. Numbers from section 15.6 of the owner's UI document.
+[button.depth]
+amount = 1.0             # 0 gives the flat button of the article
+amount_pressed = 0.35    # pushed in: less thickness
+thickness = 5.0          # visible side wall, seen from slightly above; the face sinks when pressed
+side_shade = 0.55        # how dark the side wall is
+bevel_shade = 0.38       # light side against dark side of the rounded edge
+specular = 0.55
+specular_power = 28.0
+bevel = 12.0
+bevel_max_ratio = 0.30
+ior = 1.5
+disp_exponent = 2.4
+center_mag = 1.05
+ca_k = 0.06
+fresnel_exp = 3.25
+fresnel_strength = 0.55
+back_reflect = 0.20
+light_angle_deg = 135.0
+inner_top = { y = 4.0, blur = 20.0, color = [255, 255, 255, 0.30] }
+inner_bottom = { y = -12.0, blur = 24.0, spread = -12.0, color = [0, 0, 0, 0.28] }
+catchlight = [255, 255, 255, 0.45]
+shadow = { y = 8.0, blur = 32.0, color = [0, 0, 0, 0.45] }
+
+# The subtitle card runs from -100 (solid dark) over 0 (clear glass) to +100 (solid light).
+# These are the `--lg-*` values of the criteria. Pairs give the value at 0 and at either end.
+[veil]
+dark = [12, 24, 29]          # #0C181D, with light text
+light = [246, 247, 244]      # milk white, with dark text
+text_dark = [14, 18, 22]
+flip = 15                    # colours change only when the slider passes this far to the other side, so they cannot flicker around 0
+snap = 3                     # the knob is drawn to -100, 0 and +100 from this close
+card = [0.22, 1.0]           # background opacity of the subtitle card
+panel = [0.80, 1.0]          # the options panel has small text, so it never gets as clear
+border = [0.42, 0.14]        # a clearer card needs a clearer edge
+blur = [6.0, 12.0]           # reached at `clear_until`; at both ends blur and screen capture are switched off
+halo = 6.0                   # outline that keeps the text readable on clear glass; gone at `clear_until`
+clear_until = 55
+
+# Looks the user can pick from the gallery. `back` chooses the label colour and the glass or solid body.
+[[look]]
+key = "blue"
+name = "Kính xanh"
+back = "dark"
+tint = [10, 132, 255]
+[[look]]
+key = "violet"
+name = "Kính tím"
+back = "dark"
+tint = [124, 77, 255]
+[[look]]
+key = "pink"
+name = "Kính hồng"
+back = "dark"
+tint = [214, 51, 132]
+[[look]]
+key = "jade"
+name = "Kính ngọc"
+back = "dark"
+tint = [0, 137, 123]
+[[look]]
+key = "light"
+name = "Ngọc trai"
+back = "light"
+tint = [10, 132, 255]
+[[look]]
+key = "solid"
+name = "Đen đặc"
+back = "solid"
+tint = [28, 28, 30]

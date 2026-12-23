@@ -1,0 +1,15 @@
+/target
+/dist
+/goi-cai*
+/data
+/tai-ve
+# put here by install.ps1
+/python
+/cuda
+/ollama
+/models
+__pycache__/
+/m0/out
+/Mo Kinh Dich.cmd
+/m0/button_reference.html
+/m0/compare_button.py
