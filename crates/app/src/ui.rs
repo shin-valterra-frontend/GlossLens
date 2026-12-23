@@ -171,7 +171,7 @@ impl Ui {
             let mut sign = Node { key: 3, rect: [CX + cw - 28.0, CY + ch - 28.0, 24.0, 24.0], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 0.72), label: "◢".into(), px: 13.0, opacity: 0.0, font: Font::Segoe, ..base.clone() };
             if reading { sign.skin = flat([0.0; 4], [0.0; 4], with(self.page_ink(&p).text, 0.6)); sign.opacity = 1.0; sign.art = Art::Pane; } v.push(sign);
             // Every edge and corner of the card can be pulled. The targets are as wide as Windows' own.
-            let (e, c) = (7.0, 22.0); let (l, t, rr, b) = (CX, CY, CX + cw, CY + ch);
+            let (e, c) = (10.0, 26.0); let (l, t, rr, b) = (CX, CY, CX + cw, CY + ch);
             for (i, (m, rect)) in [(1, [l - e, t, 2.0 * e, ch]), (4, [rr - e, t, 2.0 * e, ch]), (2, [l, t - e, cw, 2.0 * e]), (8, [l, b - e, cw, 2.0 * e]),
                 (3, [l - e, t - e, c, c]), (6, [rr + e - c, t - e, c, c]), (9, [l - e, b + e - c, c, c]), (12, [rr + e - c, b + e - c, c, c])].into_iter().enumerate() {
                 v.push(Node { key: 90 + i as u16, rect, skin: Skin::Flat([0.0; 4], 0.0), opacity: 0.0, act: Some(Act::Grip(m)), ..base.clone() });
@@ -281,7 +281,8 @@ impl Ui {
         let mut born = self.born.borrow_mut(); if born.len() > 300 { born.retain(|k, _| all.iter().any(|q| q.src == *k)); } if all.is_empty() { born.clear(); self.frost.set(None); } else if self.frost.get().is_none() { self.frost.set(Some(now)); }
         let follow = self.cur.as_ref().filter(|c| all.iter().any(|q| q.src == **c)).cloned().or_else(|| all.iter().find(|q| q.kind == lens::Kind::Body && !q.vi.is_empty() && seen(q)).map(|q| q.src.clone()));
         for q in all.iter().filter(|q| seen(q)).take(80) {
-            use lens::Kind::*; let r = place(&q.r); let done = !q.vi.is_empty(); let ground = emph::mix(q.cover.back, [veil[0], veil[1], veil[2]], veil[3]);
+            use lens::Kind::*; let r = place(&q.r);
+            let done = !q.vi.is_empty(); let ground = emph::mix(q.cover.back, [veil[0], veil[1], veil[2]], veil[3]);
             let age = if done && self.access.motion { (now - *born.entry(q.src.clone()).or_insert(now)).as_secs_f32() / 0.16 } else { 1.0 }; let shown = age.clamp(0.0, 1.0);
             let ink = emph::ink_on(ground); let weight = match q.kind { Title => 800, Lead => 600, Cell if q.head => 600, _ => 400 }; let h = q.h / d; let px = (h * 0.94).clamp(11.0, 44.0); let single = q.lines <= 1;
             let style = if q.kind == Cell && p.emphasis == emph::SKIM { 0 } else { p.emphasis }; let quiet = !done || (style == emph::FOLLOW && follow.as_ref() != Some(&q.src));
@@ -595,6 +596,8 @@ impl Ui {
         let reading = self.reading(); let z = if reading { config::lens_size(w.round(), h.round()) } else { config::card_size(w.round(), h.round()) }; let mut p = self.s.prefs.lock().unwrap();
         let now = if reading { &mut p.lens } else { &mut p.size };
         if *now != z { *now = z; self.dirty = Some(Instant::now()); if let Some(g) = &self.g { g.win.request_redraw(); } }
+        // The window grows with a big lens, so that nothing is cut off; it never gets smaller than the first size.
+        if reading { if let Some(g) = &self.g { g.win.request_inner_size(LogicalSize::new(W.max(CX + z.0 + 40.0), H.max(CY + z.1 + 180.0))); } }
     }
     /// Pulls the held edges to the pointer. The opposite edges stay where they are, so for left and top the window moves along.
     fn pull(&mut self, p: Point) {

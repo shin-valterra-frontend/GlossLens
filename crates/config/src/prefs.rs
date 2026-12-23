@@ -45,7 +45,7 @@ pub fn card_size(w: f32, h: f32) -> (f32, f32) {
 }
 
 /// The reading glass is taller; below its smallest size no paragraph fits.
-pub fn lens_size(w: f32, h: f32) -> (f32, f32) { if !w.is_finite() || !h.is_finite() { return (760.0, 520.0); } (w.clamp(480.0, SIZE_MAX.0), h.clamp(160.0, 740.0)) }
+pub fn lens_size(w: f32, h: f32) -> (f32, f32) { if !w.is_finite() || !h.is_finite() { return (760.0, 520.0); } (w.max(480.0), h.max(160.0)) }
 
 impl Prefs {
     /// How what matters stands out, which of numbers, names and ideas do, and whether the buttons for it are open: on a page or in the subtitles.
