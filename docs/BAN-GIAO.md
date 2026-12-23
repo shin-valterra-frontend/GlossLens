@@ -59,6 +59,7 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 - Sau khi chạy ổn trên MacBook thật, làm bản dựng sẵn cho Mac: chép `GlossLens-mac.zip` từ nhánh kết quả vào `bin/`, rồi README mới công bố lệnh cài cho Mac.
 - Trang giới thiệu đã viết lại theo skill `github-trinh-bay-ma-nguon`. Việc còn thiếu nằm ở [CHECKLIST-RELEASE.md](CHECKLIST-RELEASE.md) và [CHECKLIST-MEDIA.md](CHECKLIST-MEDIA.md): vài ô chủ repo điền trên GitHub, phim 60 giây, các số chưa đo.
 - `install.ps1` đã đổi theo các model mới nhưng chưa thử lại trên một máy sạch.
+- Kính Đang đọc (cách B, 23/12/2026): mỗi khối chữ có miếng kính mờ riêng, phần còn lại của trang hiện rõ. Đã thử bằng ảnh dựng off-screen. Chưa kiểm tra trên màn hình thật: mở rộng cửa sổ theo kích thước kính, vùng bắt mép 10 px và góc 26 px, và độ rõ của ảnh/video dưới kính. Viền từng miếng kính còn thấy rõ, và một tiêu đề có thể lệch khỏi miếng kính.
 
 **Chưa đo được bao giờ**
 - Podcast thật dài (khóa giọng mới thử với bản ghi LibriSpeech ghép lại và VoxConverse; ở VoxConverse, tới 16 người chen nhau, 3,7% vế lạc sang giọng khác); độ trễ với giọng người thật; độ chính xác tiếng Nhật, Trung, Hàn; micro USB thật; video DRM; nhiều màn hình; màn hình cảm ứng; máy Windows thứ hai.

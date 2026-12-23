@@ -31,7 +31,7 @@ const ROUND: f32 = 26.0; const FOOT: f32 = 46.0; const STRIP: (f32, f32) = (736.
 const LOUD: u8 = 0; const KEEP: u8 = 1; const TONE: u8 = 2;
 
 #[derive(Clone, PartialEq)]
-enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), Drag }
+enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), /** the slider beside the reading glass: its tone, -100 at the foot to +100 at the top */ Tone, Drag }
 /// Holding the card itself, not one of its edges.
 const MOVE: u8 = 16;
 /// Value, 0 to 100, for a pointer at this distance from a knob's middle. In the gap at the bottom it stays at the end it is at, so it cannot jump to the other.
@@ -64,14 +64,17 @@ enum Pane { Plate, /** sunk in, holds a knob */ Well, Tile, Chosen, /** a switch
 #[derive(Clone)]
 struct Node { key: u16, rect: [f32; 4], skin: Skin, label: String, px: f32, radius: f32, opacity: f32, wrap: bool, font: Font, act: Option<Act>, left: bool, art: Art, pic: Option<Pic>, /** only this part shows */ clip: Option<[f32; 4]> }
 
-struct Gfx { win: Arc<Window>, surf: wgpu::Surface<'static>, conf: wgpu::SurfaceConfiguration, r: Renderer, soft: Soft, back: wgpu::Texture }
+/// How blurred the frosted pieces of the reading glass are, as before.
+const FROST: f32 = 14.0;
+/// `soft` is the desktop behind the glass, sharp in reading mode; `frost` is the same desktop blurred, for the frosted plates behind the text.
+struct Gfx { win: Arc<Window>, surf: wgpu::Surface<'static>, conf: wgpu::SurfaceConfiguration, r: Renderer, soft: Soft, frost: Soft, back: wgpu::Texture }
 struct Anim { from: Style, to: Style, t0: Instant }
 
 pub struct Ui {
     s: Arc<Shared>, t: Tokens, say: Sender<Say>, g: Option<Gfx>, anim: HashMap<u16, Anim>,
     hover: Option<u16>, down: Option<u16>, near: bool, near_at: Instant, through: bool, panel: bool, tucked: bool, pressed: bool,
     /// Edge being pulled: which, where the pointer was, and the card and window at that moment.
-    grip: Option<(u8, Point, (f32, f32), PhysicalPosition<i32>)>, dirty: Option<Instant>, robot: bool,
+    grip: Option<(u8, Point, (f32, f32), PhysicalPosition<i32>)>, dirty: Option<Instant>, robot: bool, /** the tone slider is being dragged */ slider: bool,
     /// Slider being dragged: by the number or by the knob, start height, value at the start.
     /// Knob being turned, and the page of the panel that is open.
     knob: Option<u8>, tab: u8, /** finger on the screen: its id and what it touched first */ finger: Option<(u64, u16)>, shift: bool, focus: bool,
@@ -92,14 +95,14 @@ impl Ui {
             shoot: None, knob: None, tab: 0, finger: None, shift: false, focus: false, page: std::env::var("KD_PAGE").ok(), step_at: Instant::now() + Duration::from_millis(2500),
             // Either names split by commas, or @file with one JSON object per line (see tools/make_demo.py).
             steps: std::env::var("KD_STEPS").map(|s| match s.strip_prefix('@') { Some(f) => std::fs::read_to_string(f).unwrap().lines().rev().map(String::from).collect(), None => s.split(',').rev().map(String::from).collect() }).unwrap_or_default(),
-            grip: None, dirty: None, robot: std::env::var_os("KD_EXIT").is_some() && std::env::var_os("KD_MOUSE").is_none(),
+            grip: None, dirty: None, slider: false, robot: std::env::var_os("KD_EXIT").is_some() && std::env::var_os("KD_MOUSE").is_none(),
             page_out, watcher: Watcher::default(), frame: 0, live: None, live_at: Instant::now() - Duration::from_secs(60), access: accessibility(), access_at: Instant::now(),
             fits: Default::default(), born: Default::default(), frost: Default::default(), chips: Default::default(), cur: None, lift: None, aloud: None, away: std::env::var_os("KD_AWAY").is_some(), sent: false }
     }
     fn tone(&self) -> i8 { if self.access.contrast { -100 } else { self.s.prefs.lock().unwrap().tone } }
     fn light(&self) -> bool { !self.access.contrast && self.s.prefs.lock().unwrap().light }
     /// The panel lies on many layers, so what is behind it has to be calmer.
-    fn blur(&self) -> f32 { let b = self.t.veil.blur_at(self.tone()); if self.reading() { 14.0 } else if self.panel { b.max(12.0) } else { b } }
+    fn blur(&self) -> f32 { let b = self.t.veil.blur_at(self.tone()); if self.reading() { 0.0 } else if self.panel { b.max(12.0) } else { b } }
     fn solid(&self) -> bool { self.tone().abs() == 100 }
     fn set_tone(&mut self, v: i8) {
         let mut p = self.s.prefs.lock().unwrap(); if p.tone == v { return; } p.tone = v; p.light = self.t.veil.light_at(v, p.light); drop(p);
@@ -170,6 +173,18 @@ impl Ui {
         if show && !v.is_empty() {
             let mut sign = Node { key: 3, rect: [CX + cw - 28.0, CY + ch - 28.0, 24.0, 24.0], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 0.72), label: "◢".into(), px: 13.0, opacity: 0.0, font: Font::Segoe, ..base.clone() };
             if reading { sign.skin = flat([0.0; 4], [0.0; 4], with(self.page_ink(&p).text, 0.6)); sign.opacity = 1.0; sign.art = Art::Pane; } v.push(sign);
+            // A slider beside the reading glass for its tone: -100 black at the foot, +100 bright at the top. Dragging it changes the tone at once.
+            if reading {
+                let tx = CX + cw + 16.0; let k = ((self.tone() as f32 + 100.0) / 200.0).clamp(0.0, 1.0);
+                // Reference style: a dark rail, a bright gradient filled up to a glossy round thumb.
+                let ky = CY + ch * (1.0 - k);
+                let raw = |key: u16, r: [f32; 4], fill: Rgba, border: Rgba, top: Rgba, bottom: Rgba, shadow: Rgba, blur: f32, radius: f32, act: Option<Act>| Node { key, rect: r, skin: Skin::Raw(Style { fill, border, top, bottom, shadow, label: [0.0; 4], shadow_y: 2.0, shadow_blur: blur, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }), radius, opacity: 1.0, act, ..base.clone() };
+                v.push(raw(70, [tx, CY, 22.0, ch], [16.0, 16.0, 20.0, 1.0], [255.0, 255.0, 255.0, 0.10], [0.0; 4], [0.0; 4], [0.0, 0.0, 0.0, 0.5], 6.0, 11.0, Some(Act::Tone)));
+                v.push(raw(75, [tx + 5.0, ky, 12.0, CY + ch - ky], [60.0, 150.0, 255.0, 1.0], [0.0; 4], [0.0; 4], [0.0; 4], [60.0, 150.0, 255.0, 0.8], 10.0, 6.0, None));
+                v.push(raw(71, [tx - 2.0, ky - 13.0, 26.0, 26.0], [240.0, 244.0, 250.0, 0.96], [20.0, 24.0, 32.0, 0.5], [0.0; 4], [0.0; 4], [0.0, 0.0, 0.0, 0.35], 6.0, 13.0, Some(Act::Tone)));
+                for (key, y, s) in [(72, CY - 22.0, "+100"), (73, CY + ch * 0.5 - 9.0, "0"), (74, CY + ch + 4.0, "-100")] {
+                    v.push(Node { key, rect: [tx - 6.0, y, 60.0, 18.0], skin: flat([0.0; 4], [0.0; 4], with(self.page_ink(&p).text, 0.9)), label: s.into(), px: 11.0, left: true, ..base.clone() }); }
+            }
             // Every edge and corner of the card can be pulled. The targets are as wide as Windows' own.
             let (e, c) = (10.0, 26.0); let (l, t, rr, b) = (CX, CY, CX + cw, CY + ch);
             for (i, (m, rect)) in [(1, [l - e, t, 2.0 * e, ch]), (4, [rr - e, t, 2.0 * e, ch]), (2, [l, t - e, cw, 2.0 * e]), (8, [l, b - e, cw, 2.0 * e]),
@@ -282,6 +297,8 @@ impl Ui {
         let follow = self.cur.as_ref().filter(|c| all.iter().any(|q| q.src == **c)).cloned().or_else(|| all.iter().find(|q| q.kind == lens::Kind::Body && !q.vi.is_empty() && seen(q)).map(|q| q.src.clone()));
         for q in all.iter().filter(|q| seen(q)).take(80) {
             use lens::Kind::*; let r = place(&q.r);
+            // A frosted plate behind each block: the page is blurred only where there is text to read; the pictures around it stay sharp.
+            if !q.skip { texts.push(Node { key: 400, rect: [r[0] - 6.0, r[1] - 4.0, r[2] + 12.0, r[3] + 8.0], skin: Skin::Raw(Style { fill: veil, border: [0.0; 4], top: [0.0; 4], bottom: [0.0; 4], shadow: [0.0; 4], label: [0.0; 4], shadow_y: 0.0, shadow_blur: 0.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }), radius: 8.0, opacity: 1.0, clip, ..base.clone() }); }
             let done = !q.vi.is_empty(); let ground = emph::mix(q.cover.back, [veil[0], veil[1], veil[2]], veil[3]);
             let age = if done && self.access.motion { (now - *born.entry(q.src.clone()).or_insert(now)).as_secs_f32() / 0.16 } else { 1.0 }; let shown = age.clamp(0.0, 1.0);
             let ink = emph::ink_on(ground); let weight = match q.kind { Title => 800, Lead => 600, Cell if q.head => 600, _ => 400 }; let h = q.h / d; let px = (h * 0.94).clamp(11.0, 44.0); let single = q.lines <= 1;
@@ -446,11 +463,12 @@ impl Ui {
     /// Puts the newest picture of the desktop behind the glass.
     fn refresh_glass(&mut self) {
         let mut t = self.t.button.clone(); t.backdrop_blur = self.blur();
+        let mut f = self.t.button.clone(); f.backdrop_blur = FROST;
         if let (Some(k), Some(g)) = (&self.page, &mut self.g) {      // a made-up desktop for the pictures and contrast tests
             let (w, h) = (g.back.width(), g.back.height()); let px: Vec<u8> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| {
                 if k == "black" { [0, 0, 0, 255] } else if k == "white" || x < w * 2 / 7 || y / 14 % 2 == 0 && x / 5 % 3 == 0 { [255u8; 4] } else { let n = (x / 40 * 7 + y / 40 * 13) % 5; [[40, 180, 250, 255], [230, 120, 40, 255], [250, 250, 250, 255], [60, 60, 220, 255], [20, 20, 24, 255]][n as usize] } }).collect();
             g.r.q.write_texture(g.back.as_image_copy(), &px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: None }, g.back.size());
-            g.soft = g.r.soften(&t, g.win.scale_factor() as f32, &g.back, None); return;
+            g.soft = g.r.soften(&t, g.win.scale_factor() as f32, &g.back, None); g.frost = g.r.soften(&f, g.win.scale_factor() as f32, &g.back, None); return;
         }
         let (Some(l), Some(g)) = (&self.live, &mut self.g) else { return }; let s = l.shot.lock().unwrap(); if s.px.is_empty() { return; }
         let Ok(o) = g.win.outer_position() else { return }; let (bw, bh) = (g.back.width() as i32, g.back.height() as i32);
@@ -460,6 +478,7 @@ impl Ui {
             wgpu::TexelCopyBufferLayout { offset: ((sy * s.area[2] + sx) * 4) as u64, bytes_per_row: Some(s.area[2] as u32 * 4), rows_per_image: None },
             wgpu::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 });
         g.soft = g.r.soften(&t, g.win.scale_factor() as f32, &g.back, Some([dx as u32, dy as u32, w as u32, h as u32]));
+        g.frost = g.r.soften(&f, g.win.scale_factor() as f32, &g.back, Some([dx as u32, dy as u32, w as u32, h as u32]));
     }
 
     fn style_of(&self, n: &Node) -> (glass_tokens::Button, Style) {
@@ -469,7 +488,7 @@ impl Ui {
                 // From `clear_until` outwards the card itself gives the text 4.5:1 over any page; closer to 0 an outline takes over.
                 let (v, set) = (self.t.veil, self.tone()); let card = n.key == 1; let of_card = matches!(n.key, 1 | 3 | 15); let light = of_card && self.light(); let halo = if of_card && glass { v.halo_at(set) } else { 0.0 };
                 b.text_shadow.y = 0.0; b.text_shadow.blur = if halo > 0.0 { 5.0 } else { 2.0 };
-                let mut fill = *fill; if card { fill[..3].copy_from_slice(if light { &v.light } else { &v.dark }); if glass { fill[3] = v.at(v.card, set); } }
+                let mut fill = *fill; if card { fill[..3].copy_from_slice(if light { &v.light } else { &v.dark }); if glass { fill[3] = if self.reading() { 0.0 } else { v.at(v.card, set) }; } }
                 if matches!(n.key, 9 | 20 | 160) && glass { fill[3] = 0.80; }
                 let edge = if glass && card { v.at(v.border, set) } else { 0.14 };
                 let ink = if light { v.text_dark } else { [255.0; 3] }; let rim = if light { [30.0, 40.0, 46.0] } else { [214.0, 226.0, 226.0] }; let deep = matches!(n.key, 1 | 9 | 20 | 160);
@@ -482,12 +501,14 @@ impl Ui {
                 let now = self.t.look.iter().position(|l| l.key == self.s.prefs.lock().unwrap().look).unwrap_or(0);
                 let (mut top, mut bottom, mut edge, mut shadow, mut ink) = match *p {
                     Pane::Plate => (w(0.11), w(0.03), 0.42, 0.0, 255.0), Pane::Well => (k(0.30), k(0.14), 0.16, 0.0, 255.0), Pane::Tile => (w(0.19), w(0.07), 0.38, 0.30, 255.0),
-                    Pane::Off => ([150.0, 50.0, 190.0, 0.88], [110.0, 36.0, 150.0, 0.86], 0.62, 0.42, 255.0),
+                    // Off is a dark grey glass; on is the bright colour of the look.
+                    Pane::Off => ([44.0, 46.0, 52.0, 0.92], [26.0, 28.0, 33.0, 0.90], 0.62, 0.42, 255.0),
                     Pane::Chosen => { let (c, i) = self.tint(now); ([c[0], c[1], c[2], 0.96], [c[0] * 0.74, c[1] * 0.74, c[2] * 0.78, 0.90], 0.62, 0.42, i) }
-                    Pane::Look(l, on) => { let (c, i) = self.tint(l); ([c[0], c[1], c[2], 0.94], [c[0] * 0.72, c[1] * 0.72, c[2] * 0.76, 0.86], if on { 1.0 } else { 0.42 }, 0.36, i) }
+                    Pane::Look(l, on) => { let (c, i) = self.tint(l); if on { ([c[0], c[1], c[2], 0.94], [c[0] * 0.72, c[1] * 0.72, c[2] * 0.76, 0.86], 1.0, 0.36, i) } else { ([44.0, 46.0, 52.0, 0.92], [26.0, 28.0, 33.0, 0.90], 0.42, 0.36, i) } }
                     Pane::Glow(c) => (c, c, 0.0, 0.0, 255.0) };
                 if self.access.contrast { if matches!(p, Pane::Glow(_)) { top[3] = 0.0; } edge = if matches!(p, Pane::Tile | Pane::Chosen | Pane::Look(..)) { 1.0 } else { 0.5 }; shadow = 0.0; if !matches!(p, Pane::Chosen | Pane::Look(..)) { ink = 255.0; } }
-                if hot || held { let q = if held { 0.0 } else { 255.0 }; let m = if held { 0.16 } else { 0.12 }; for c in [&mut top, &mut bottom] { let a = c[3] + (1.0 - c[3]) * m; for i in 0..3 { c[i] = (c[i] * c[3] * (1.0 - m) + q * m) / a.max(0.001); } c[3] = a; } }
+                // Pressed, a switch flashes bright blue; hovered, it brightens to white.
+                if hot || held { let q = if held { [40.0, 150.0, 255.0] } else { [255.0; 3] }; let m = if held { 0.34 } else { 0.12 }; for c in [&mut top, &mut bottom] { let a = c[3] + (1.0 - c[3]) * m; for i in 0..3 { c[i] = (c[i] * c[3] * (1.0 - m) + q[i] * m) / a.max(0.001); } c[3] = a; } }
                 (b, Style { fill: [0.0; 4], border: w(edge), top, bottom, shadow: k(shadow), label: [ink, ink, ink, 1.0], shadow_y: 3.0, shadow_blur: 9.0, scale: if held && !calm { 0.97 } else { 1.0 }, text_shadow: 0.0, depth: 0.0, sink: 0.0 }) }
         }
     }
@@ -523,7 +544,7 @@ impl Ui {
             Act::Look(k) => { s.prefs.lock().unwrap().look = k; self.dirty = Some(Instant::now()); }
             Act::Font(f) => { s.prefs.lock().unwrap().font = f.key().into(); self.dirty = Some(Instant::now()); }
             Act::Tuck => { self.tucked = !self.tucked; self.panel = false; s.log(format!("hidden={}", self.tucked)); }
-            Act::Knob(_) => {}
+            Act::Knob(_) | Act::Tone => {}
             Act::Tab(t) => self.tab = t,
             Act::Usual(k) => { let mut p = s.prefs.lock().unwrap(); match k { LOUD => { p.loud = 100; s.loud.store(100, Relaxed); } KEEP => { p.keep = None; *s.tried_at.lock().unwrap() = Some(Instant::now()); } _ => (p.tone, p.light) = (0, false) } drop(p); s.log(format!("usual {k}")); self.dirty = Some(Instant::now()); }
             Act::Reply(r) => { s.prefs.lock().unwrap().reply = r.into(); s.write_live(); self.dirty = Some(Instant::now()); }
@@ -538,7 +559,8 @@ impl Ui {
     fn resize(&mut self) {
         let Some(g) = &mut self.g else { return }; let sz = g.win.inner_size(); if sz.width == 0 { return; } sys::scaled(g.win.scale_factor());
         (g.conf.width, g.conf.height) = (sz.width, sz.height); g.surf.configure(&g.r.dev, &g.conf);
-        g.back = backdrop(&g.r, sz.width, sz.height); g.soft = g.r.soften(&self.t.button, g.win.scale_factor() as f32, &g.back, None); g.win.request_redraw();
+        let mut f = self.t.button.clone(); f.backdrop_blur = FROST;
+        g.back = backdrop(&g.r, sz.width, sz.height); g.soft = g.r.soften(&self.t.button, g.win.scale_factor() as f32, &g.back, None); g.frost = g.r.soften(&f, g.win.scale_factor() as f32, &g.back, None); g.win.request_redraw();
     }
 
     fn draw(&mut self) {
@@ -565,18 +587,20 @@ impl Ui {
             match &n.pic {
                 Some(Pic::Text(t, a)) => { let m = t.margin() as f32 * k; g.r.picture(to, [at[0] - m, at[1] - m, t.w as f32 * k + 2.0 * m, t.h as f32 * k + 2.0 * m], t.key(), *a, clip, || t.draw()); }
                 None => g.r.draw(b, dpr, soft, to, &[Item { rect: at, style: *style, label: &n.label, focused: false, mark: None, px: n.px, radius: n.radius, opacity: if n.opacity > 0.0 { n.opacity.max(op) } else { 0.0 }, wrap: n.wrap, font: n.font, left: n.left, art: n.art, clip }], p) } };
-        for n in &ready { put(&tex.texture, dpr, &g.soft, n, Paint::Keep); }
+        // Frosted pieces (the glass buttons and the plates behind the text) take the blurred desktop; everything else sees the page sharp.
+        for n in &ready { let frosted = n.0.key >= 400 || matches!(n.0.skin, Skin::Glass(..)) && self.reading(); put(&tex.texture, dpr, if frosted { &g.frost } else { &g.soft }, n, Paint::Keep); }
         if let Some(f) = std::env::var_os("KD_SNAP") { if self.live.as_ref().is_some_and(|l| l.frames() == 20) || self.shoot.is_some() {
             let f = self.shoot.take().map_or(f.clone(), |n| { let mut p = f; p.push(format!("{n}.png")); p });
             // KD_PAGE=<file>.bgra is a drawn desktop, in KD_SNAP_SCALE times the window's size, for sharper pictures.
-            let (mut dpr, mut soft, mut size) = (dpr, &g.soft, (g.back.width(), g.back.height())); let own;
+            let (mut dpr, mut soft, mut frost, mut size) = (dpr, &g.soft, &g.frost, (g.back.width(), g.back.height())); let own; let own_f;
             if let Some(px) = self.page.as_ref().filter(|p| p.ends_with(".bgra")).and_then(|p| std::fs::read(p).ok()) {
                 dpr = std::env::var("KD_SNAP_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0); size = ((W * dpr) as u32, (H * dpr) as u32);
-                let mut b = self.t.button.clone(); b.backdrop_blur = self.blur(); let back = backdrop(&g.r, size.0, size.1);
-                g.r.q.write_texture(back.as_image_copy(), &px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.0 * 4), rows_per_image: None }, back.size()); own = g.r.soften(&b, dpr, &back, None); soft = &own;
+                let mut b = self.t.button.clone(); b.backdrop_blur = self.blur(); let mut fb = self.t.button.clone(); fb.backdrop_blur = FROST; let back = backdrop(&g.r, size.0, size.1);
+                g.r.q.write_texture(back.as_image_copy(), &px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.0 * 4), rows_per_image: None }, back.size());
+                own = g.r.soften(&b, dpr, &back, None); own_f = g.r.soften(&fb, dpr, &back, None); soft = &own; frost = &own_f;
             }
             let t = g.r.canvas(size.0, size.1); let mut p = Paint::Backdrop;
-            for n in &ready { put(&t, dpr, soft, n, p); p = Paint::Keep; }
+            for n in &ready { let frosted = n.0.key >= 400 || matches!(n.0.skin, Skin::Glass(..)) && self.reading(); put(&t, dpr, if frosted { frost } else { soft }, n, p); p = Paint::Keep; }
             g.r.save(&t, std::path::Path::new(&f));
         } }
         g.r.q.present(tex); if moving { g.win.request_redraw(); }
@@ -638,9 +662,9 @@ impl ApplicationHandler<Wake> for Ui {
         let (dev, q) = pollster::block_on(ad.request_device(&Default::default())).unwrap();
         let z = win.inner_size(); let mut conf = surf.get_default_config(&ad, z.width, z.height).unwrap();
         conf.format = FMT; conf.alpha_mode = wgpu::CompositeAlphaMode::PreMultiplied; conf.present_mode = wgpu::PresentMode::Fifo;
-        surf.configure(&dev, &conf); let r = Renderer::new(dev, q); let back = backdrop(&r, z.width, z.height); let soft = r.soften(&self.t.button, d, &back, None);
+        surf.configure(&dev, &conf); let r = Renderer::new(dev, q); let back = backdrop(&r, z.width, z.height); let soft = r.soften(&self.t.button, d, &back, None); let frost = { let mut f = self.t.button.clone(); f.backdrop_blur = FROST; r.soften(&f, d, &back, None) };
         sys::dress(&win, &self.s);
-        win.request_redraw(); self.g = Some(Gfx { win, surf, conf, r, soft, back }); self.s.log("window ready");
+        win.request_redraw(); self.g = Some(Gfx { win, surf, conf, r, soft, frost, back }); self.s.log("window ready");
     }
     fn user_event(&mut self, el: &ActiveEventLoop, w: Wake) { self.act(el, Act::Wake(w)); }
 
@@ -664,6 +688,12 @@ impl ApplicationHandler<Wake> for Ui {
             self.grip = None; let z = self.size(); self.s.log(format!("card {} x {}", z.0, z.1));
         }
         let o = win.outer_position().unwrap_or_default(); let (x, y) = ((p.x - o.x) as f32 / d, (p.y - o.y) as f32 / d);
+        if self.slider {
+            if self.finger.is_some() { return; }
+            if !mouse().1 { self.slider = false; self.down = None; } else {
+                let (_, ch) = self.size(); let v = ((CY + ch - y) / ch * 200.0 - 100.0).clamp(-100.0, 100.0); self.set_tone(self.t.veil.snapped(v.round() as i8)); }
+            return;
+        }
         if let Some(k) = self.knob {
             if self.finger.is_some() { return; }
             if !mouse().1 { self.knob = None; self.down = None; self.s.log(format!("knob {k} at {:.0}, sound kept {:.1} dB, tone {}", self.knob_at(k), self.s.keep().1, self.tone())); } else { self.turn(x, y); }
@@ -728,6 +758,7 @@ impl ApplicationHandler<Wake> for Ui {
                 match act {
                     Some(Act::Grip(m)) => { let o = self.g.as_ref().unwrap().win.outer_position().unwrap_or_default(); self.grip = Some((m, mouse().0, self.size(), o)); }
                     Some(Act::Knob(k)) => { self.knob = Some(k); self.down = self.hover; }
+                    Some(Act::Tone) => { self.slider = true; self.down = self.hover; }
                     Some(_) => self.down = self.hover,
                     // Moved here and not by Windows: with "show window contents while dragging" off, Windows would draw an outline
                     // around the whole transparent window, far larger than the card, and leave the card behind until release.

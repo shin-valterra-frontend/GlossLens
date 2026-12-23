@@ -115,6 +115,8 @@ impl Renderer {
 
     /// Blurs the area behind the window once; every piece of glass in the frame shares the result.
     pub fn soften(&self, t: &Button, dpr: f32, back: &wgpu::Texture, part: Option<[u32; 4]>) -> Soft {
+        // A blur of 0 would divide by zero in the kernel: anything below 0.6 is as sharp as it gets.
+        let owned; let t: &Button = if t.backdrop_blur < 0.6 { owned = Button { backdrop_blur: 0.6, ..t.clone() }; &owned } else { t };
         let size = [back.width() as f32, back.height() as f32];
         let tex = || self.dev.create_texture(&wgpu::TextureDescriptor { label: None, size: back.size(), mip_level_count: 1, sample_count: 1,
             dimension: wgpu::TextureDimension::D2, format: FMT, view_formats: &[], texture_binding_view_dimension: None, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING })
