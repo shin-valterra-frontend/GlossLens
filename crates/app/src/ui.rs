@@ -266,7 +266,7 @@ impl Ui {
                     v.push(Node { act: Some(Act::Font(*f)), ..glass(41 + k, at(dx, dy, 208.0, 53.5), pane(*f == font), 12.0) });
                     v.push(Node { font: *f, ..text(130 + k, at(dx, dy + 4.0, 208.0, 28.0), "Phụ đề Việt", 18.0, 1.0) }); v.push(text(136 + k, at(dx, dy + 32.0, 208.0, 16.0), f.name(), 11.0, 0.95)); },
                 2 => for (i, l) in self.t.look.iter().enumerate() { v.push(Node { label: l.name.clone(), px: 13.0, font, act: Some(Act::Look(l.key.clone())), ..glass(31 + i as u16, at(190.0 + 216.0 * (i % 3) as f32, 301.0 + 59.5 * (i / 3) as f32, 208.0, 53.5), Pane::Look(i, i == look), 12.0) }); },
-                _ => { for (i, (k, name)) in i18n::LANGS.into_iter().enumerate() { v.push(Node { label: name.into(), px: 13.0, font: Font::Segoe, act: Some(Act::Lang(k)), ..glass(260 + i as u16, at(190.0 + 109.0 * (i % 6) as f32, 298.0 + 35.0 * (i / 6) as f32, 102.0, 31.0), pane(k == p.lang), 10.0) }); }
+                _ => { for (i, (k, _)) in i18n::LANGS.into_iter().enumerate() { v.push(Node { label: i18n::lang_name(&p.lang, k).into(), px: 13.0, font: Font::Segoe, act: Some(Act::Lang(k)), ..glass(260 + i as u16, at(190.0 + 109.0 * (i % 6) as f32, 298.0 + 35.0 * (i / 6) as f32, 102.0, 31.0), pane(k == p.lang), 10.0) }); }
                     v.push(Node { left: true, ..text(130, at(192.0, 367.0, 640.0, 16.0), "Khi nói tiếng Việt vào micro, dịch sang", 11.5, 0.95) });
                     for (i, r) in REPLY.iter().enumerate() { v.push(Node { label: r.1.into(), px: 13.0, font, act: Some(Act::Reply(r.0)), ..glass(61 + i as u16, at(190.0 + 129.6 * i as f32, 385.0, 121.6, 34.0), pane(r.0 == p.reply), 12.0) }); } }
             }

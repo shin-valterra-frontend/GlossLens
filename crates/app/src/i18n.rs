@@ -99,6 +99,22 @@ const TEXT: &[Line] = &[
     ["Bản cho Mac chưa hạ được tiếng gốc", "The Mac version cannot lower the original sound yet", "Mac 版暂不能降低原声", "Mac संस्करण अभी मूल आवाज़ धीमी नहीं कर सकता", "La versión para Mac aún no baja el sonido original", "إصدار Mac لا يخفض الصوت الأصلي بعد", "La version Mac ne baisse pas encore le son original", "A versão para Mac ainda não baixa o som original", "Версия для Mac пока не приглушает исходный звук", "Mac 版は原音を下げられません", "Mac 버전은 아직 원음을 줄일 수 없습니다"],
 ];
 fn at(lang: &str) -> usize { LANGS.iter().position(|l| l.0 == lang).unwrap_or(0) }
+/// The name of each language in the language picker, written in the language the viewer chose. Rows: the viewer's language; columns: LANGS order (vi, en, zh, hi, es, ar, fr, pt, ru, ja, ko).
+const LANG_NAMES: [[&str; 11]; 11] = [
+    ["Tiếng Việt", "Tiếng Anh", "Tiếng Trung", "Tiếng Hin-đi", "Tiếng Tây Ban Nha", "Tiếng Ả Rập", "Tiếng Pháp", "Tiếng Bồ Đào Nha", "Tiếng Nga", "Tiếng Nhật", "Tiếng Hàn"],
+    ["Vietnamese", "English", "Chinese", "Hindi", "Spanish", "Arabic", "French", "Portuguese", "Russian", "Japanese", "Korean"],
+    ["越南语", "英语", "中文", "印地语", "西班牙语", "阿拉伯语", "法语", "葡萄牙语", "俄语", "日语", "韩语"],
+    ["वियतनामी", "अंग्रेज़ी", "चीनी", "हिन्दी", "स्पेनिश", "अरबी", "फ़्रेंच", "पुर्तगाली", "रूसी", "जापानी", "कोरियाई"],
+    ["vietnamita", "inglés", "chino", "hindi", "español", "árabe", "francés", "portugués", "ruso", "japonés", "coreano"],
+    ["الفيتنامية", "الإنجليزية", "الصينية", "الهندية", "الإسبانية", "العربية", "الفرنسية", "البرتغالية", "الروسية", "اليابانية", "الكورية"],
+    ["vietnamien", "anglais", "chinois", "hindi", "espagnol", "arabe", "français", "portugais", "russe", "japonais", "coréen"],
+    ["vietnamita", "inglês", "chinês", "hindi", "espanhol", "árabe", "francês", "português", "russo", "japonês", "coreano"],
+    ["вьетнамский", "английский", "китайский", "хинди", "испанский", "арабский", "французский", "португальский", "русский", "японский", "корейский"],
+    ["ベトナム語", "英語", "中国語", "ヒンディー語", "スペイン語", "アラビア語", "フランス語", "ポルトガル語", "ロシア語", "日本語", "韓国語"],
+    ["베트남어", "영어", "중국어", "힌디어", "스페인어", "아랍어", "프랑스어", "포르투갈어", "러시아어", "일본어", "한국어"],
+];
+/// The name of a language in the language the viewer chose.
+pub fn lang_name(ui: &str, code: &str) -> &'static str { let c = LANGS.iter().position(|l| l.0 == code).unwrap_or(0); LANG_NAMES[at(ui)][c] }
 /// The same words in another language; what has no line here stays as it is. A message may carry a detail after a colon.
 pub fn tr(lang: &str, t: &str) -> String {
     let n = at(lang); if n == 0 { return t.trim_end_matches(" (tiếng)").into(); } let find = |t: &str| TEXT.iter().find(|l| l[0] == t).map(|l| l[n].to_string());
