@@ -19,7 +19,7 @@
 @media (prefers-reduced-motion:reduce){.pa{animation:none}}
 .pa small{display:block;font-size:.76em;opacity:.62;line-height:1.35}
 .pa.h{font-weight:800;line-height:1.2;letter-spacing:-.01em}.pa.l{font-weight:600}.pa.q{font-weight:600;font-style:italic}.pa.t{font-weight:600}
-.pa b{font-weight:700}.pa.i::before{content:'•';position:absolute;left:-18px;opacity:var(--o)}
+.pa.i::before{content:'•';position:absolute;left:-18px;opacity:var(--o)}
 #gl{position:absolute;z-index:4;pointer-events:none;overflow:hidden;border-radius:26px;background:#fff}
 #cl{position:absolute;width:800px;color:#1b1b1b;font:17px/1.6 Georgia,serif}
 #ve{position:absolute;inset:0;z-index:1}
@@ -36,6 +36,10 @@
 #gr{position:absolute;right:2px;bottom:2px;width:36px;height:36px;pointer-events:auto;cursor:nwse-resize;touch-action:none;font:13px sans-serif;display:flex;align-items:center;justify-content:center;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
 #dots{display:none;position:absolute;right:16px;top:8px;pointer-events:auto;border-radius:9px;width:44px;height:26px;background:#3b3c41!important}
 .tuck #ba,.tuck #hd{display:none}.tuck #dots{display:block}
+#pk{display:none;position:absolute;right:14px;top:44px;width:396px;box-sizing:border-box;padding:12px;border-radius:18px;pointer-events:auto;background:linear-gradient(#3d3f45,#2b2d32);border:1px solid rgba(255,255,255,.38);box-shadow:0 10px 30px rgba(0,0,0,.45);font-size:13px}
+#pk.open{display:block}.tuck #pk{display:none}#pk p{margin:0 0 7px;opacity:.8}#pk div{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 11px}#pk div+p+div{grid-template-columns:1fr 1fr 1fr;margin:0}
+#pk button{height:40px;border-radius:11px;font-size:14px}#pk button.on{border:2px solid #6fd3ff;background:rgba(10,114,224,.45)}
+.pa b,#pk b{font-weight:700;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 #nt{font-size:13px;color:var(--text-secondary);margin:10px 0 0;line-height:1.5}
 </style>
 <div class="ro"><label for="to">Nền kính</label><input id="to" type="range" min="-100" max="100" value="0" step="1"><span id="tv">0 · Kính trong</span><button id="t0">Đặt lại</button></div>
@@ -44,39 +48,46 @@
 <div class="ar" id="ar"><h1 data-k="h" data-v="Giá xe điện giảm nhanh hơn mọi dự đoán">Electric Cars Are Getting Cheaper Faster Than Anyone Expected</h1>
 <p class="le" data-k="l" data-v="Các nhà máy pin mới đã giảm giá xe nhỏ xuống gần #một phần ba# kể từ mùa xuân năm ngoái.">New battery plants have cut the price of a small car by almost a third since last spring.</p>
 <p data-v="Giá trung bình đã giảm xuống #24.500 USD# vào ngày 14 tháng 3 năm 2025, theo báo cáo của *Maria Lopez* tại *Đại học Stanford*. Bà cho biết mức giảm chủ yếu đến từ các nhà máy mới tại *Texas* và *Ba Lan*, nơi hiện đang sản xuất pin với giá chỉ bằng một nửa so với năm 2020.">The average price fell to $24,500 on March 14, 2025, according to a report by Maria Lopez at Stanford University. She said the drop came mostly from new factories in Texas and Poland, which now make batteries for half of what they cost in 2020.</p>
-<p data-v="Không phải ai cũng bị thuyết phục. Những tài xế sống ở căn hộ vẫn chưa có nơi sạc xe tại nhà, và các trạm sạc công cộng thường bị hỏng hoặc đã kín chỗ vào cuối tuần.">Not everyone is convinced. Drivers who live in apartments still have no place to charge at home, and public chargers are often broken or busy during the weekend.</p>
+<p data-v="Không phải ai cũng bị thuyết phục. Những tài xế sống ở căn hộ vẫn ~chưa có nơi sạc xe~ tại nhà, và các trạm sạc công cộng thường bị hỏng hoặc đã kín chỗ vào cuối tuần.">Not everyone is convinced. Drivers who live in apartments still have no place to charge at home, and public chargers are often broken or busy during the weekend.</p>
 <blockquote><span style="display:block" data-k="q" data-g="238,248,244" data-v="Chúng tôi cứ ngỡ sẽ mất mười năm, nhưng thị trường đã thay đổi chỉ trong mười tám tháng.">We thought it would take ten years, but the market changed in eighteen months.</span></blockquote>
 <table><tr><td><span data-k="t" data-c data-v="Mẫu xe">Model</span></td><td><span data-k="t" data-c data-v="Giá">Price</span></td><td><span data-k="t" data-c data-v="Quãng đường mùa đông">Range in winter</span></td></tr><tr><td><span data-c data-v="Xe nhỏ">Small car</span></td><td><span data-c data-n data-v="$24,500">$24,500</span></td><td><span data-c data-v="210 dặm">210 miles</span></td></tr><tr><td><span data-c data-v="Xe gia đình">Family car</span></td><td><span data-c data-n data-v="$38,900">$38,900</span></td><td><span data-c data-v="290 dặm">290 miles</span></td></tr></table>
-<ul><li><span data-v="Hãy so sánh quãng đường khi trời lạnh trước khi mua.">Compare the range in cold weather before you buy.</span></li><li><span data-v="Hãy hỏi thời gian bảo hành pin.">Ask how long the battery is covered.</span></li></ul>
+<ul><li><span data-v="Hãy so sánh ~quãng đường khi trời lạnh~ trước khi mua.">Compare the range in cold weather before you buy.</span></li><li><span data-v="Hãy hỏi thời gian bảo hành pin.">Ask how long the battery is covered.</span></li></ul>
 <div class="im"><span data-k="h" data-c data-g="82,122,163" data-v="SẠC TRONG MƯỜI PHÚT">CHARGE IN TEN MINUTES</span></div><div class="ca"><span data-v="Một trạm sạc nhanh gần Austin, Texas. Ảnh: John Smith">A fast charger near Austin, Texas. Photo: John Smith</span></div>
-<p data-v="Chính phủ có kế hoạch bổ sung thêm #40.000 trạm sạc# công cộng vào cuối năm tới. Cho đến lúc đó, các chuyên gia khuyên người mua nên kiểm tra bản đồ trạm sạc quanh nhà và nơi làm việc trước khi ký kết.">The government plans to add another 40,000 public chargers by the end of next year. Until then, experts advise buyers to check the map of chargers around their home and office before they sign anything.</p></div></div>
+<p data-v="Chính phủ có kế hoạch bổ sung thêm #40.000 trạm sạc# công cộng vào cuối năm tới. Cho đến lúc đó, các chuyên gia khuyên người mua nên ~kiểm tra bản đồ trạm sạc~ quanh nhà và nơi làm việc trước khi ký kết.">The government plans to add another 40,000 public chargers by the end of next year. Until then, experts advise buyers to check the map of chargers around their home and office before they sign anything.</p></div></div>
 <div id="gl"><div id="cl"></div></div>
 <div id="ln" class="ui"><div id="ba"><button style="width:124px" data-s="Trên máy, nút này đổi sang chế độ Đang nghe.">Đang đọc</button><button id="bv" class="on" style="width:164px">Đè dịch</button><button id="bp" style="width:122px">Tạm dừng</button><button style="width:122px" data-s="Trên máy, thanh Nền kính ở trên chính là núm nền trong bảng Tùy chọn.">Tùy chọn</button><button id="bh" style="width:98px">Ẩn nút</button><button style="width:46px;font-size:22px" data-s="Trên máy, nút × đóng app.">×</button></div>
-<div id="hd"><span id="tt">Đang đọc</span><button id="be" class="on" style="width:78px">Nhấn từ</button><button id="bn" class="on" style="width:84px">Bỏ menu</button><button id="bs" class="on" style="width:92px">Trọn đoạn</button><button id="br" style="width:76px">Đọc to</button></div><button id="dots">•••</button><div id="gr">◢</div></div>
+<div id="hd"><span id="tt">Đang đọc</span><button id="be" class="on" style="width:78px">Nhấn từ</button><button id="bn" class="on" style="width:84px">Bỏ menu</button><button id="bs" class="on" style="width:92px">Trọn đoạn</button><button id="br" style="width:76px">Đọc to</button></div><div id="pk"><p>Kiểu nhấn</p><div id="ks"></div><p>Nhấn những gì</p><div id="kw"></div></div><button id="dots">•••</button><div id="gr">◢</div></div>
 </div></div>
 <p id="nt">Kéo thanh trên đầu kính để di chuyển, kéo góc ◢ để đổi cỡ, cuộn trang ngay dưới kính. Mẫu này không phát tiếng.</p>
 <script>
-(()=>{const $=i=>document.getElementById(i),st=$('st'),pg=$('pg'),cl=$('cl'),ln=$('ln'),fit=$('fit');let k=1,L={x:20,y:130,w:760,h:600},view=0,paused=false,snap=true,em=true,tone=0,known=new Set(),q=[],busy=0,rest=0,hot=false;
+(()=>{const $=i=>document.getElementById(i),st=$('st'),pg=$('pg'),cl=$('cl'),ln=$('ln'),fit=$('fit');let k=1,L={x:20,y:130,w:760,h:600},view=0,paused=false,snap=true,em=0,what={s:1,n:1,y:0},tone=0,known=new Set(),q=[],busy=0,rest=0,hot=false;
 const DK=[12,24,29],LT=[246,247,244],TOP=40;
 for(const n of pg.children)cl.append(n.cloneNode(true));const ar=cl.querySelector('.ar');ar.removeAttribute('id');const ve=document.createElement('div');ve.id='ve';cl.append(ve);
 const B=[...ar.querySelectorAll('[data-v]')].map((e,i)=>({e,i,v:e.dataset.v,s:e.textContent,c:'c' in e.dataset,n:'n' in e.dataset,k:e.dataset.k||'',g:(e.dataset.g||'255,255,255').split(',').map(Number),p:null}));
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),lum=c=>{const f=c.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*f[0]+.7152*f[1]+.0722*f[2]};
 const al=()=>1-(1-Math.abs(tone)/100)**2.2,vc=()=>tone<0?DK:LT,under=g=>mix(g,vc(),al());
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),cr=(a,b)=>{a=lum(a);b=lum(b);return(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
-const pal=c=>cr(hex('#F3F5F8'),c)>cr(hex('#15181E'),c)?{t:'#F3F5F8',n:'#60A5FA',s:'#FBBF24',h:DK}:{t:'#15181E',n:'#1D4ED8',s:'#B45309',h:LT};
+const pal=c=>cr(hex('#F3F5F8'),c)>cr(hex('#15181E'),c)?{t:'#F3F5F8',n:'#60A5FA',s:'#FBBF24',N:'#C4B5FD',S:'#FB7185',h:DK}:{t:'#15181E',n:'#1D4ED8',s:'#B45309',N:'#7C3AED',S:'#BE123C',h:LT};
 const tint=(x,h,p,bg)=>{x.style.color=h;const w=cr(hex(h),bg);if(w<4.5){if(x.tagName=='B'){x.style.webkitTextStroke=`.16em rgb(${p.h})`;x.style.paintOrder='stroke fill'}x.style.textShadow=`0 0 .3em rgb(${p.h})`}};
+const KS=['Đậm và đổi màu','Tô bút dạ','Gạch chân màu','Nét lượn','Đậm một màu','Đèn rọi','Chuyển sắc','Không nhấn'];
+const mark=(x,id,p,bg)=>{const u=x.className=='n'?'n':'s',c=p[u],y=x.style;if(id==0)return tint(x,c,p,bg);y.color=p.t;
+ if(id==1)y.background=`linear-gradient(transparent 52%,${p.h==LT?(u=='n'?'rgba(96,165,250,.5)':'rgba(255,205,40,.68)'):(u=='n'?'rgba(59,130,246,.5)':'rgba(217,140,10,.5)')} 52%,${p.h==LT?(u=='n'?'rgba(96,165,250,.5)':'rgba(255,205,40,.68)'):(u=='n'?'rgba(59,130,246,.5)':'rgba(217,140,10,.5)')} 94%,transparent 94%)`;
+ if(id==2||id==3){y.textDecoration=`underline ${id==3?'wavy ':''}${c} ${id==3?'.09em':'.14em'}`;y.textUnderlineOffset=id==3?'.2em':'.16em';y.textDecorationSkipInk='none'}
+ if(id==4)y.fontWeight=800;
+ if(id==6){const d=p[u.toUpperCase()];if(Math.min(cr(hex(c),bg),cr(hex(d),bg))<4.5)return tint(x,c,p,bg);y.background=`linear-gradient(95deg,${c},${d})`;y.webkitBackgroundClip=y.backgroundClip='text';y.color='transparent'}};
+const dim=(p,bg)=>{const t=hex(p.t);for(let a=.6;a<1;a+=.05){const c=mix(bg,t,a);if(cr(c,bg)>=4.5)return`rgb(${c.map(Math.round)})`}return p.t};
 const size=()=>{k=fit.clientWidth/800;st.style.transform=`scale(${k})`;fit.style.height=860*k+'px'};
 const at=e=>{const a=e.getBoundingClientRect(),o=ar.getBoundingClientRect();return{x:(a.left-o.left)/k,y:(a.top-o.top)/k,w:a.width/k,h:a.height/k}};
 const seen=r=>{const o=ar.getBoundingClientRect(),s=st.getBoundingClientRect(),x=(o.left-s.left)/k+r.x,y=(o.top-s.top)/k+r.y,g=[L.x,L.y+TOP,L.x+L.w,L.y+L.h];return Math.max(0,Math.min(x+r.w,g[2])-Math.max(x,g[0]))*Math.max(0,Math.min(y+r.h,g[3])-Math.max(y,g[1]))/(r.w*r.h)};
 function place(){Object.assign(ln.style,{left:L.x+'px',top:L.y+'px',width:L.w+'px',height:L.h+'px'});const bx=Math.max(8,Math.min(56,L.x+(L.w-736)/2));$('ba').style.left=bx-L.x+'px';
  Object.assign($('gl').style,{left:L.x+'px',top:L.y+'px',width:L.w+'px',height:L.h+'px'});Object.assign(cl.style,{left:-L.x+'px',top:-L.y-pg.scrollTop+'px',height:pg.scrollHeight+'px'});ve.style.background=`rgba(${vc()},${al()})`;
  const h=mix(tone>0?LT:DK,vc(),al()),ha=.62+.38*al();$('hd').style.background=`rgba(${tone>14?LT:h.map(Math.round)},${ha})`;$('hd').style.color=tone>14?'#16181c':'#fff'}
-function put(t,s){t.textContent='';s.split(/([*#][^*#]+[*#])/).forEach(x=>{if(/^[*#]/.test(x)){const b=document.createElement('b');b.textContent=x.slice(1,-1);b.className=x[0]=='#'?'s':'n';t.append(b)}else t.append(x)})}
+function put(t,s){t.textContent='';s.split(/([*#~][^*#~]+[*#~])/).forEach(x=>{const w={'*':'n','#':'s','~':'y'}[x[0]];if(!w)return t.append(x);x=x.slice(1,-1);if(!what[w]||em==7)return t.append(x);const b=document.createElement('b');b.textContent=x;b.className=w;t.append(b)})}
 function show(){let n=0;for(const b of B){const r=at(b.e),on=!hot&&view<2&&known.has(b.i)&&seen(r)>=(snap?.05:.95);b.e.classList.toggle('off',on);if(!on){b.p&&(b.p.remove(),b.p=null);continue}if(!b.n)n++;
  if(!b.p){b.p=document.createElement('div');b.p.className='pa '+b.k+(b.e.closest('li')?' i':'');ar.append(b.p)}
  const f=parseFloat(getComputedStyle(b.e).fontSize),line=r.h<f*2.2,bg=under(b.g),p=pal(bg);b.p.textContent='';b.p.style.textShadow='';tint(b.p,p.t,p,bg);b.p.style.setProperty('--o',al());
  if(view==1&&!b.c){const m=document.createElement('small');m.textContent=b.s;b.p.append(m)}const t=document.createElement('div');put(t,b.v);b.p.append(t);
- t.querySelectorAll('b').forEach(x=>{if(!em)x.style.fontWeight='inherit';else tint(x,p[x.className],p,bg)});
+ if(em==5&&!b.k)b.p.style.color=dim(p,bg);t.querySelectorAll('b').forEach(x=>mark(x,em,p,bg));
  let room=1e9;for(const o of B)if(o!==b){const z=at(o.e);if(z.y>r.y+r.h-4&&z.x<r.x+r.w&&z.x+z.w>r.x)room=Math.min(room,z.y-r.y-9)}
  let fs=f*(b.k=='h'?.93:.97);Object.assign(b.p.style,{left:r.x+'px',top:r.y+'px',width:line?'max-content':r.w+'px',maxWidth:line?(b.k=='q'?r.w:Math.max(r.w,Math.min(r.w*1.6,L.x+L.w-68-r.x)))+'px':'none'});
  do{b.p.style.fontSize=fs+'px';fs*=.97}while(b.p.offsetHeight>(line&&!view&&fs>f*.8?r.h*1.3:Math.max(room,r.h)+1)&&fs>f*.56);
@@ -91,12 +102,15 @@ drag($('hd'),(o,x,y)=>{L.x=C(o.x+x,4,796-L.w);L.y=C(o.y+y,90,850-L.h)});drag($('
 pg.addEventListener('scroll',()=>{place();stir(true)});
 function set(v){v=Math.abs(v)<=3?0:v>=97?100:v<=-97?-100:v;tone=v;$('to').value=v;const m=Math.abs(v);$('tv').textContent=(v>0?'+':'')+v+' · '+(v==0?'Kính trong':(v<0?'Tối':'Sáng')+(m==100?' đặc':m<56?' trong':''));place();show()}
 $('to').oninput=e=>set(+e.target.value);$('t0').onclick=()=>set(0);
-$('be').onclick=()=>{em=!em;$('be').classList.toggle('on',em);show()};
+const P=pal([50,52,58]);const pick=()=>{[...$('ks').children].forEach((b,i)=>b.classList.toggle('on',i==em));[...$('kw').children].forEach(b=>b.classList.toggle('on',!!what[b.dataset.w]));$('be').classList.toggle('on',em<7);show()};
+KS.forEach((n,i)=>{const b=document.createElement('button');if(i==7)b.textContent=n;else{const a=document.createElement('b');a.className=i%2?'n':'s';a.textContent=n;mark(a,i,P,[50,52,58]);if(i==5){b.style.color='rgba(255,255,255,.55)';a.textContent='Đèn';b.append(a,' rọi')}else b.append(a)}b.onclick=()=>{em=i;pick()};$('ks').append(b)});
+[['s','Số liệu'],['n','Tên riêng'],['y','Ý chính']].forEach(([w,n])=>{const b=document.createElement('button');b.dataset.w=w;b.textContent=n;b.onclick=()=>{what[w]^=1;pick()};$('kw').append(b)});
+$('be').onclick=()=>$('pk').classList.toggle('open');
 const V=['Đè dịch','Song ngữ','Gốc'];$('bv').onclick=()=>{view=(view+1)%3;$('bv').textContent=V[view];show()};
 $('bp').onclick=()=>{paused=!paused;$('bp').textContent=paused?'Quét tiếp':'Tạm dừng';paused?show():stir(false)};
 $('bs').onclick=()=>{snap=!snap;$('bs').classList.toggle('on',snap);stir(false)};
 for(const i of ['bn','br'])$(i).onclick=()=>$(i).classList.toggle('on');
 $('bh').onclick=()=>st.classList.add('tuck');$('dots').onclick=()=>st.classList.remove('tuck');
 document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{$('nt').textContent=b.dataset.s});
-new ResizeObserver(()=>{size();show()}).observe(fit);size();set(0);stir(false);document.fonts&&document.fonts.ready.then(show)})();
+new ResizeObserver(()=>{size();show()}).observe(fit);size();set(0);pick();stir(false);document.fonts&&document.fonts.ready.then(show)})();
 </script>

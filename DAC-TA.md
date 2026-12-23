@@ -268,3 +268,4 @@ Các điểm còn lại chưa xác minh:
 - Đang nghe: tối đa 1 đến 2 cụm mỗi vế (tên riêng, số liệu, từ phủ định hoặc chốt ý), không nhấn cả vế.
 - Đang đọc: chỉ số liệu, tên riêng, định nghĩa chính. Có nút bật tắt.
 - Đánh dấu để tra lại sau này, nếu cần, là tính năng ghi chú riêng, không thuộc kiểu nhấn này.
+- (sửa 23/12/2026, 15:45) Chủ dự án muốn giữ các kiểu nhấn để tự chọn khi đọc báo, kể cả bút dạ. Đậm và đổi màu là mặc định. Đang đọc có thêm: tô bút dạ, gạch chân màu, nét lượn, đậm một màu, đèn rọi (chữ thường dịu đi nhưng vẫn từ 4,5:1), chuyển sắc, không nhấn. Phần "Nhấn những gì" bật tắt riêng số liệu, tên riêng, ý chính; ý chính mặc định tắt. Lựa chọn được nhớ. Hình dáng theo mẫu 4, chờ duyệt.
