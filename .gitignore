@@ -13,3 +13,7 @@ __pycache__/
 /Mo Kinh Dich.cmd
 /m0/button_reference.html
 /m0/compare_button.py
+# put here by install.sh
+/GlossLens.app
+/bin/GlossLens-mac.zip.part
+/out

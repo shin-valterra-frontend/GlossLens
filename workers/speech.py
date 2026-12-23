@@ -7,18 +7,20 @@
   error   {text}
 Runs as its own process so that a crash here never takes the app down; the app restarts it.
 """
-import json, os, queue, re, subprocess, sys, threading, time, urllib.request
+import json, os, queue, re, subprocess, sys, threading, time, urllib.request, zlib
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 import numpy as np
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-if os.path.isdir(CUDA := os.path.join(ROOT, "cuda")):       # packaged copy
+MAC = sys.platform == "darwin"
+if MAC: pass
+elif os.path.isdir(CUDA := os.path.join(ROOT, "cuda")):       # packaged copy
     import ctypes, glob
     os.add_dll_directory(CUDA); os.environ["PATH"] = CUDA + os.pathsep + os.environ.get("PATH", "")
     for f in sorted(glob.glob(os.path.join(CUDA, "*.dll"))): ctypes.WinDLL(f)
 else: import torch  # noqa: F401  puts the CUDA libraries on the DLL path
 from faster_whisper import WhisperModel
-OLLAMA = os.path.join(ROOT, "ollama", "ollama.exe"); PACKED = os.path.isfile(OLLAMA)
-HOST = "127.0.0.1:11539" if PACKED else "127.0.0.1:11434"      # its own port, so it never meets an Ollama already on the PC
+OLLAMA = os.path.join(ROOT, "ollama", "ollama" if MAC else "ollama.exe"); PACKED = os.path.isfile(OLLAMA)
+HOST = "127.0.0.1:11539" if PACKED else "127.0.0.1:11434"      # its own port, so it never meets an Ollama already on the computer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from subtitle import cues
 from faster_whisper.vad import get_vad_model
@@ -29,7 +31,8 @@ HANG_SILENCE = 0.95     # quiet that closes a sentence that sounds unfinished, s
 MAX_LEN = 12.0          # speech with no sentence end at all is cut at a comma, or at its quietest moment
 PARTIAL_EVERY = 0.7
 MODEL = os.environ.get("KD_ASR", "deepdml/faster-whisper-large-v3-turbo-ct2")
-MT = os.environ.get("KD_MT", "gemma4:12b")
+GGML = os.environ.get("KD_GGML", os.path.join(ROOT, "models", "ggml-large-v3-turbo-q5_0.bin"))      # the same model, for the Mac
+MT = os.environ.get("KD_MT", "gemma4:e4b" if MAC else "gemma4:12b")
 NAMES = dict(en="tiếng Anh", ja="tiếng Nhật", zh="tiếng Trung", ko="tiếng Hàn")
 SYS = ("Bạn là phiên dịch viên phụ đề. Dịch câu người dùng đưa sang tiếng Việt tự nhiên, ngắn gọn, đúng nghĩa, có dấu phẩy ở chỗ ngắt ý. "
        "Nếu câu dài thì tách thành hai câu ngắn rõ nghĩa. Giữ nguyên tên riêng, mã lệnh và tên sản phẩm. Chỉ trả về bản dịch, không giải thích.")
@@ -66,11 +69,12 @@ def terms_in(text):
         if (re.search(rf"(?<![a-z0-9]){re.escape(k)}(?:s|es)?(?![a-z0-9])", t) if k.isascii() else k in t): hit.append(v)
     return hit[:12]
 
-jobs, warm = queue.Queue(), threading.Event()
+jobs, warm, mine = queue.Queue(), threading.Event(), []
 def wake_ollama():
     """Ollama normally starts with Windows. If it is not there, start it without a window. A packaged one ends with the app."""
     env = dict(os.environ, OLLAMA_HOST=HOST, OLLAMA_MODELS=os.path.join(ROOT, "models", "ollama"), OLLAMA_NO_CLOUD="1") if PACKED else None
-    try: subprocess.Popen([OLLAMA if PACKED else "ollama", "serve"], env=env, cwd=ROOT if PACKED else None, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000 if PACKED else 0x09000000)
+    hide = {} if MAC else dict(creationflags=0x08000000 if PACKED else 0x09000000)
+    try: mine.append(subprocess.Popen([OLLAMA if PACKED else "ollama", "serve"], env=env, cwd=ROOT if PACKED else None, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **hide))
     except OSError: pass
 
 def ask(body, timeout, tries=6):
@@ -87,7 +91,7 @@ def ask(body, timeout, tries=6):
 def translator():
     past, heard = [], "en"   # heard: last foreign language, the one to answer in
     def body(msgs, n=200): return dict(model=MT, stream=False, think=False, keep_alive="30m", messages=msgs, options=dict(temperature=0, num_predict=n, num_ctx=2048))
-    # Load now and translate a few made-up sentences, short and long, with history: on a PC that never ran the model the graphics
+    # Load now and translate a few made-up sentences, short and long, with history: on a computer that never ran the model the graphics
     # driver prepares each part at its first use, which can take a minute, and that must not hit the first real sentence.
     try:
         ask(dict(model=MT, messages=[], keep_alive="30m", options=dict(num_ctx=2048)), 240); m = [dict(role="system", content=SYS)]
@@ -124,10 +128,17 @@ def is_ghost(text, no_speech):
 
 def main():
     sure, clipped = 1.0, False      # how certain the language is; whether the start of the sentence was lost to our own voice
-    m = WhisperModel(MODEL, device="cuda", compute_type=os.environ.get("KD_ASR_TYPE", "int8_float16")); vad = get_vad_model()
+    vad = get_vad_model()
+    if MAC: from whisper_mac import Mac; m = Mac(GGML)
+    else: m = WhisperModel(MODEL, device="cuda", compute_type=os.environ.get("KD_ASR_TYPE", "int8_float16"))
     def asr(x, lang=None, words=False):
         """Text and language, plus [(word, start, end)] in seconds when asked."""
         nonlocal sure
+        if MAC:
+            text, l, p, avg, w = m.transcribe(x, lang, words)
+            if lang is None: sure = p
+            if avg < -1.0 or len(zlib.compress(text.encode())) * 2.6 < len(text.encode()) or is_ghost(text, 1.0 if avg < -0.3 else 0.0): return "", l, []
+            return text, l, w
         s, info = m.transcribe(x, language=lang, beam_size=1, condition_on_previous_text=False, without_timestamps=not words, word_timestamps=words)
         if lang is None: sure = info.language_probability
         s = [q for q in s if q.no_speech_prob < 0.6 and q.avg_logprob > -1.0 and q.compression_ratio < 2.6]
@@ -137,7 +148,7 @@ def main():
     asr(np.zeros(SR, "float32"), "en")
     threading.Thread(target=reader, daemon=True).start(); threading.Thread(target=translator, daemon=True).start()
     warm.wait(240); emit("ready")
-    buf, base, sid, speaking, last, lang, seen, checked = np.zeros(0, "float32"), 0, 1, False, 0.0, None, "", -1   # base: stream index of buf[0]
+    every = PARTIAL_EVERY; buf, base, sid, speaking, last, lang, seen, checked = np.zeros(0, "float32"), 0, 1, False, 0.0, None, "", -1   # base: stream index of buf[0]
     def close(cut, text=None, l=None):
         """Ends a sentence at sample `cut` of the buffer. What follows stays and starts the next one."""
         nonlocal buf, base, sid, speaking, lang, seen, checked, clipped
@@ -174,8 +185,8 @@ def main():
             if not text or text[-1] in ENDS: close(stop, text, l)
         elif n / SR >= MAX_LEN:
             if not split(n, ENDS + COMMAS, lang): close(off + (len(p) - 60 + int(np.argmin(p[-60:-6]))) * F)
-        elif time.time() - last >= PARTIAL_EVERY and quiet * F / SR < END_SILENCE:
-            text, lang, _ = asr(buf[:n], lang); last = time.time()
+        elif time.time() - last >= every and quiet * F / SR < END_SILENCE:
+            t0 = time.time(); text, lang, _ = asr(buf[:n], lang); last = time.time(); every = max(PARTIAL_EVERY, 2 * (last - t0))     # a slow chip looks less often
             # A sentence already ended and the speaker went on: translate it now instead of waiting for a pause.
             if (cut := SENTENCE.search(text)) and len(text) - cut.end() >= TAIL.get(lang, 12) and split(n, ENDS, lang): speaking = True; continue
             emit("partial", id=sid, text=text)
@@ -187,4 +198,5 @@ def main():
 code = 0
 try: main()
 except Exception as e: emit("error", text=str(e)); code = 1
+if MAC and PACKED: [p.terminate() for p in mine]      # Windows ends it together with the app
 sys.stdout.flush(); os._exit(code)  # the reader thread may still be blocked on stdin

@@ -4,7 +4,10 @@ use crate::button::Style;
 use glass_tokens::{Button, Rgba};
 use wgpu::util::DeviceExt;
 
-const FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// Metal can only show BGRA on screen.
+pub const FMT: wgpu::TextureFormat = if cfg!(target_os = "macos") { wgpu::TextureFormat::Bgra8Unorm } else { wgpu::TextureFormat::Rgba8Unorm };
+/// The system's own graphics interface.
+pub const API: wgpu::Backends = if cfg!(target_os = "macos") { wgpu::Backends::METAL } else { wgpu::Backends::DX12 };
 
 /// One button to draw. `rect` is x, y, w, h in physical pixels.
 pub struct Item<'a> { pub rect: [f32; 4], pub style: Style, pub label: &'a str, pub focused: bool,
@@ -64,7 +67,8 @@ impl Renderer {
         let mut en = self.dev.create_command_encoder(&Default::default());
         en.copy_texture_to_buffer(t.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None } }, t.size());
         self.q.submit([en.finish()]); buf.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap()); self.dev.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        let m = buf.slice(..).get_mapped_range().unwrap(); let data: Vec<u8> = m.chunks(row as usize).flat_map(|l| l[..w as usize * 4].to_vec()).collect();
+        let m = buf.slice(..).get_mapped_range().unwrap(); let mut data: Vec<u8> = m.chunks(row as usize).flat_map(|l| l[..w as usize * 4].to_vec()).collect();
+        if FMT == wgpu::TextureFormat::Bgra8Unorm { data.chunks_exact_mut(4).for_each(|p| p.swap(0, 2)); }
         let mut e = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(path).unwrap()), w, h); e.set_color(png::ColorType::Rgba); e.write_header().unwrap().write_image_data(&data).unwrap();
     }
 

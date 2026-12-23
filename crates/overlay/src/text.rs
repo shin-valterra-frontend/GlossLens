@@ -1,22 +1,16 @@
-//! Label coverage mask through GDI: Segoe UI, greyscale antialiasing, full Vietnamese support.
-use windows::core::w;
-use windows::Win32::{Foundation::*, Graphics::Gdi::*};
+//! Label coverage masks: how much ink falls on each pixel, plus a blurred copy for the shadow. The letters come from the system.
+#[cfg_attr(windows, path = "text/gdi.rs")] #[cfg_attr(target_os = "macos", path = "text/coretext.rs")]
+mod canvas;
+use canvas::Canvas;
+pub use canvas::load_fonts;
 
-/// Typefaces the user can pick. The two italics ship with the app and cover all Vietnamese letters.
+/// Typefaces the user can pick: the system's own, and two italics that ship with the app and cover all Vietnamese letters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Font { #[default] Segoe, Playfair, Cormorant }
 impl Font {
     pub const ALL: [Font; 3] = [Font::Segoe, Font::Playfair, Font::Cormorant];
     pub fn key(self) -> &'static str { ["segoe", "playfair", "cormorant"][self as usize] }
     pub fn from_key(k: &str) -> Self { Self::ALL.into_iter().find(|f| f.key() == k).unwrap_or_default() }
-    /// Cormorant is drawn small on its body, so it is set larger to look the same size.
-    fn face(self) -> (windows::core::PCWSTR, u32, f32) { match self {
-        Font::Segoe => (w!("Segoe UI Semibold"), 0, 1.0), Font::Playfair => (w!("Playfair Display"), 1, 1.0), Font::Cormorant => (w!("Cormorant Garamond"), 1, 1.22) } }
-}
-/// Makes the shipped fonts available to this process only. Returns how many faces were loaded.
-pub fn load_fonts(dir: &std::path::Path) -> i32 {
-    ["PlayfairDisplay-Italic.ttf", "CormorantGaramond-Italic.ttf"].iter().map(|f| unsafe {
-        AddFontResourceExW(&windows::core::HSTRING::from(dir.join(f).as_os_str()), FR_PRIVATE, None) }).sum()
 }
 
 /// Breaks at spaces only. A single word wider than the room stays whole.
@@ -49,42 +43,25 @@ pub fn type_size(w: f32, h: f32) -> f32 {
 }
 
 /// Returns `w * h` pairs of (glyph coverage, blurred copy for the text shadow).
-pub fn label(font: Font, text: &str, w: u32, h: u32, px: f32, weight: i32, shadow_y: f32, shadow_blur: f32, wrap: bool) -> Vec<u8> { unsafe {
-    if text.is_empty() { return vec![0; (w * h * 2) as usize]; } // DrawTextW reads out of bounds on an empty string
-    let dc = CreateCompatibleDC(None);
-    let bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: w as i32, biHeight: -(h as i32), biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
-    let mut bits = std::ptr::null_mut();
-    let bmp = CreateDIBSection(Some(dc), &bi, DIB_RGB_COLORS, &mut bits, None, 0).unwrap();
-    let old = SelectObject(dc, bmp.into());
-    let (face, italic, grow) = font.face(); let px = px * grow;
-    let make = |px: f32| CreateFontW(-(px.round() as i32), 0, 0, 0, weight, italic, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        ANTIALIASED_QUALITY, 0, face);
-    let mut font = make(px);
-    let of = SelectObject(dc, font.into());
-    SetTextColor(dc, COLORREF(0xFFFFFF)); SetBkMode(dc, TRANSPARENT);
-    let mut s: Vec<u16> = text.encode_utf16().collect();
-    let mut r = RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 };
+pub fn label(font: Font, text: &str, w: u32, h: u32, px: f32, weight: i32, shadow_y: f32, shadow_blur: f32, wrap: bool) -> Vec<u8> {
+    if text.is_empty() { return vec![0; (w * h * 2) as usize]; }
+    let px = px * Canvas::grow(font); let mut c = Canvas::new(font, px, weight, w, h);
     if wrap {
         // Centred, in as many lines as fit the height. Long sentences shrink the type, to 70 % at most, before they are cut with dots.
         // Lines are broken here because GDI may split a word before a Vietnamese letter such as "ố".
         let mut size = px; let fits = |size: f32| ((h as f32 * 0.92 / (size * 1.35)) as usize).max(1);
-        let wide = |t: &str| { let u: Vec<u16> = t.encode_utf16().collect(); let mut z = SIZE::default(); let _ = GetTextExtentPoint32W(dc, &u, &mut z); z.cx as f32 };
         let lines = loop {
-            let l = lay_out(text, w as f32 - size * 1.84, fits(size), &wide);
+            let l = lay_out(text, w as f32 - size * 1.84, fits(size), &|t: &str| c.wide(t));
             if l.len() <= fits(size) || size < px * 0.72 { break l; }
-            size -= px * 0.04; let f = make(size); SelectObject(dc, f.into()); let _ = DeleteObject(font.into()); font = f;
+            size -= px * 0.04; c.set_size(size);
         };
         let max = fits(size); let step = (size * 1.35).round() as i32; let n = lines.len().min(max); let top = (h as i32 - step * n as i32) / 2;
         for (k, l) in lines.iter().take(max).enumerate() {
-            let t = if k + 1 == max && lines.len() > max { format!("{l}…") } else { l.clone() }; s = t.encode_utf16().collect();
-            r = RECT { left: 0, top: top + step * k as i32, right: w as i32, bottom: top + step * (k as i32 + 1) };
-            DrawTextW(dc, &mut s, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            let t = if k + 1 == max && lines.len() > max { format!("{l}…") } else { l.clone() };
+            c.draw(&t, top + step * k as i32, top + step * (k as i32 + 1), false);
         }
-    } else { DrawTextW(dc, &mut s, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS); }
-    let _ = GdiFlush();
-    let m: Vec<f32> = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize).chunks(4).map(|p| p[1] as f32).collect();
-    SelectObject(dc, of); SelectObject(dc, old);
-    let _ = (DeleteObject(font.into()), DeleteObject(bmp.into()), DeleteDC(dc));
+    } else { c.draw(text, 0, h as i32, true); }
+    let m = c.finish();
     let (sg, oy) = ((shadow_blur / 2.0).max(0.01), shadow_y.round() as i32);
     let g: Vec<f32> = (-4..=4).map(|i| (-(i * i) as f32 / (2.0 * sg * sg)).exp()).collect();
     let n: f32 = g.iter().sum();
@@ -93,7 +70,7 @@ pub fn label(font: Font, text: &str, w: u32, h: u32, px: f32, weight: i32, shado
     let a = each(&|x, y| (-4..=4).map(|k| at(&m, x + k, y) * g[(k + 4) as usize]).sum::<f32>() / n);
     let b = each(&|x, y| (-4..=4).map(|k| at(&a, x, y + k - oy) * g[(k + 4) as usize]).sum::<f32>() / n);
     m.iter().zip(&b).flat_map(|(a, b)| [*a as u8, b.round() as u8]).collect()
-}}
+}
 
 #[cfg(test)]
 mod tests {

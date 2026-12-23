@@ -11,7 +11,7 @@ fn main() {
     let mut r = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&a[1]).unwrap())).read_info().unwrap();
     let mut px = vec![0; r.output_buffer_size().unwrap()]; let i = r.next_frame(&mut px).unwrap();
     assert_eq!(i.color_type, png::ColorType::Rgba, "background must be RGBA");
-    let mut d = wgpu::InstanceDescriptor::new_without_display_handle(); d.backends = wgpu::Backends::DX12;
+    let mut d = wgpu::InstanceDescriptor::new_without_display_handle(); d.backends = API;
     let ad = pollster::block_on(wgpu::Instance::new(d).request_adapter(&Default::default())).unwrap();
     let (dev, q) = pollster::block_on(ad.request_device(&Default::default())).unwrap();
     let g = Renderer::new(dev, q);

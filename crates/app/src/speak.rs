@@ -1,6 +1,6 @@
 //! Sound out: voice queue -> voice worker -> speakers, and ducking of every other app meanwhile.
-use crate::{listen::{read_frame, worker}, state::*};
-use mixer::{ramp_gain, render, Tempo};
+use crate::{listen::{read_frame, worker}, state::*, sys};
+use mixer::{render, Tempo};
 use std::collections::VecDeque;
 use std::io::{BufReader, Write};
 use std::sync::{atomic::{AtomicBool, Ordering::*}, mpsc::*, Arc, Mutex};
@@ -12,7 +12,7 @@ type Play = Arc<Mutex<VecDeque<f32>>>;
 pub fn run(s: Arc<Shared>, rx: Receiver<Say>) {
     let play: Play = Default::default();
     { let (s, p) = (s.clone(), play.clone()); std::thread::spawn(move || output(s, p)); }
-    { let s = s.clone(); std::thread::spawn(move || duck(s)); }
+    { let s = s.clone(); if sys::CAN_DUCK { std::thread::spawn(move || sys::duck(s)); } }
     let mut wait = 500;
     while !s.quit.load(Relaxed) {
         if let Err(e) = session(&s, &rx, &play) { s.log(format!("voice worker: {e}")); }
@@ -66,24 +66,16 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play) -> std::io::Result<
                 } else { let y = t.finish(); play.lock().unwrap().extend(y); now = None; }
             },
             Err(RecvTimeoutError::Timeout) => {}
-            Err(_) => { let _ = child.kill(); return Err(std::io::Error::other("stopped")); }
+            Err(_) => { sys::kill(&mut child); return Err(std::io::Error::other("stopped")); }
         }
     }
-    drop(stdin); std::thread::sleep(Duration::from_millis(200)); let _ = child.kill(); Ok(())
+    drop(stdin); std::thread::sleep(Duration::from_millis(200)); sys::kill(&mut child); Ok(())
 }
 
-/// Speaks another language with a voice installed in Windows. 48 kHz mono.
+/// Speaks another language with a voice installed in the system. 48 kHz mono.
 fn foreign(text: &str, lang: &str) -> Result<Vec<f32>, String> {
-    use windows::{core::HSTRING, Media::SpeechSynthesis::*, Storage::Streams::DataReader};
     let name = match lang { "en" => "tiếng Anh", "ja" => "tiếng Nhật", "zh" => "tiếng Trung", "ko" => "tiếng Hàn", x => x };
-    let go = || -> windows::core::Result<Option<Vec<u8>>> {
-        let s = SpeechSynthesizer::new()?;
-        let Some(v) = SpeechSynthesizer::AllVoices()?.into_iter().find(|v| v.Language().is_ok_and(|l| l.to_string().starts_with(lang))) else { return Ok(None) };
-        s.SetVoice(&v)?; let st = s.SynthesizeTextToStreamAsync(&HSTRING::from(text))?.join()?; let n = st.Size()? as u32;
-        let r = DataReader::CreateDataReader(&st.GetInputStreamAt(0)?)?; r.LoadAsync(n)?.join()?; let mut b = vec![0; n as usize]; r.ReadBytes(&mut b)?; Ok(Some(b))
-    };
-    let b = go().map_err(|e| e.to_string())?.ok_or_else(|| format!("Windows chưa có giọng {name}. Thêm trong Cài đặt, mục Ngôn ngữ"))?;
-    wav_to_48k(&b).ok_or_else(|| "bad sound data".into())
+    wav_to_48k(&sys::say(text, lang)?.ok_or_else(|| sys::no_voice(name))?).ok_or_else(|| "bad sound data".into())
 }
 
 /// 16-bit PCM WAV of any rate to 48 kHz mono floats.
@@ -112,7 +104,7 @@ fn output(s: Arc<Shared>, play: Play) {
     { let (s, stop) = (s.clone(), stop.clone()); std::thread::spawn(move || { while !s.quit.load(Relaxed) { std::thread::sleep(Duration::from_millis(50)); } stop.store(true, Relaxed); }); }
     while !s.quit.load(Relaxed) {
         let (s2, p2, stop2) = (s.clone(), play.clone(), stop.clone());
-        let r = std::thread::spawn(move || render(&std::env::var("KD_OUT").unwrap_or("default".into()), 30.0, false, &stop2, |b| {
+        let r = std::thread::spawn(move || render(&std::env::var("KD_OUT").unwrap_or("default".into()), 30.0, false, &stop2, move |b| {
             let mut q = p2.lock().unwrap(); let busy = !q.is_empty();
             for f in b.chunks_exact_mut(2) { let v = q.pop_front().unwrap_or(0.0); f[0] = v; f[1] = v; }
             if s2.speaking.swap(busy, Relaxed) && !busy { *s2.spoke_at.lock().unwrap() = Some(Instant::now()); }
@@ -122,36 +114,12 @@ fn output(s: Arc<Shared>, play: Play) {
     }
 }
 
-/// Lowers every other app together while the voice speaks. PC audio only: a microphone hears nothing from them.
-fn duck(s: Arc<Shared>) {
-    audio_capture::com();
-    let only = std::env::var("KD_DUCK_PID").ok().and_then(|p| p.parse().ok());
-    let mut d = match audio_capture::Ducker::new(s.root.join("data/duck.journal"), only) { Ok(d) => d, Err(e) => { s.log(format!("ducking off: {e}")); return; } };
-    let a = &s.cfg.audio; let (mut from, mut to, mut cur, mut t0, mut last) = (0.0f32, 0.0f32, 0.0f32, Instant::now(), Instant::now());
-    loop {
-        let quit = s.quit.load(Relaxed);
-        // A short hold bridges the gap between two sentences.
-        let talk = s.speaking.load(Relaxed) || s.spoke_at.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(250));
-        let want = if quit || !s.on.load(Relaxed) || s.mic.load(Relaxed) { 0.0 }
-            else if s.mode.load(Relaxed) == SILENT { a.mute_db } else if s.voice_on() && talk { if s.deep.load(Relaxed) { a.mute_db } else { a.duck_db } } else { 0.0 };
-        if want != to { from = cur; to = want; t0 = Instant::now(); s.log(format!("duck to {to} dB")); }
-        let dur = if to < from { a.duck_attack_ms } else { a.duck_release_ms };
-        let g = ramp_gain(from, to, dur, t0.elapsed().as_millis() as u32); let db = 20.0 * g.log10();
-        if (db - cur).abs() > 0.01 || (cur < 0.0 && last.elapsed() > Duration::from_millis(100)) {
-            s.command_gain(g); if let Err(e) = d.set_gain(g) { s.log(format!("duck: {e}")); }
-            cur = db; last = Instant::now();
-        }
-        if quit && cur > -0.01 { return; }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn english_reply_becomes_sound_and_missing_voice_is_explained() {
-        let a = foreign("Thank you, we will send the report tomorrow.", "en").expect("Windows ships an English voice");
+        let a = foreign("Thank you, we will send the report tomorrow.", "en").expect("the system ships an English voice");
         let sec = a.len() as f32 / 48000.0; let rms = (a.iter().map(|v| v * v).sum::<f32>() / a.len() as f32).sqrt();
         assert!((1.5..6.0).contains(&sec) && rms > 0.01, "{sec}s {rms}");
         assert!(foreign("x", "xx").unwrap_err().contains("Cài đặt"));

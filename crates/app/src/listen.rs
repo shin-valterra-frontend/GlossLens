@@ -1,33 +1,19 @@
 //! Sound in: PC audio or microphone -> speech worker -> subtitles and the voice queue.
-use crate::{speak::Say, state::*};
+use crate::{speak::Say, state::*, sys};
 use audio_capture::*;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::{atomic::{AtomicBool, Ordering::*}, mpsc::*, Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// Starts one of the Python helpers. An installed copy brings its own Python, models and translator; for development the system's are used.
 pub fn worker(s: &Shared, file: &str) -> std::io::Result<Child> {
-    use std::os::windows::process::CommandExt;
     let err = std::fs::File::create(s.root.join(format!("data/{file}.log")))?;
-    // A packaged copy brings its own Python, models and translator; on the development PC the installed ones are used.
-    let own = s.root.join("python/python.exe"); let packed = own.is_file();
-    let mut c = Command::new(if packed { own.as_path() } else { std::path::Path::new("python") });
+    let own = s.root.join(sys::PYTHON.0); let packed = own.is_file();
+    let mut c = Command::new(if packed { own.as_path() } else { std::path::Path::new(sys::PYTHON.1) });
     if packed { for k in ["PYTHONHOME", "PYTHONPATH"] { c.env_remove(k); } c.env("PYTHONNOUSERSITE", "1").env("PYTHONDONTWRITEBYTECODE", "1").env("HF_HUB_CACHE", s.root.join("models/hub")); }
-    let child = c.args(["-X", "utf8"]).arg(s.root.join("workers").join(file)).env("KD_LIVE", s.live_file()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(err)
-        .creation_flags(0x0800_0000 /* no console window */).spawn()?;
-    die_with_us(&child); Ok(child)
-}
-
-/// Ties a worker, and whatever it starts, to this process: Windows ends them all when the app is gone, even after a crash.
-fn die_with_us(c: &Child) {
-    use std::os::windows::io::AsRawHandle; use windows::Win32::{Foundation::HANDLE, System::JobObjects::*};
-    static JOB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    unsafe {
-        let j = *JOB.get_or_init(|| { let Ok(j) = CreateJobObjectW(None, None) else { return 0 };
-            let mut l = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default(); l.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
-            let _ = SetInformationJobObject(j, JobObjectExtendedLimitInformation, &l as *const _ as *const _, std::mem::size_of_val(&l) as u32); j.0 as usize });
-        if j != 0 { let _ = AssignProcessToJobObject(HANDLE(j as *mut _), HANDLE(c.as_raw_handle())); }
-    }
+    c.args(["-X", "utf8"]).arg(s.root.join("workers").join(file)).env("KD_LIVE", s.live_file()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(err);
+    sys::spawn(&mut c)
 }
 
 /// Keeps a capture running for the chosen source; reopens it when the source changes or the device disappears.
@@ -128,8 +114,8 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Vec<f32>>, say: &Sender<Say>) -> std::
         }
     }
     drop(stdin);
-    let t = Instant::now(); while child.try_wait()?.is_none() { if t.elapsed() > Duration::from_secs(4) { let _ = child.kill(); } std::thread::sleep(Duration::from_millis(30)); }
-    let _ = reader.join(); Ok(())
+    let t = Instant::now(); while child.try_wait()?.is_none() { if t.elapsed() > Duration::from_secs(4) { sys::kill(&mut child); } std::thread::sleep(Duration::from_millis(30)); }
+    sys::kill(&mut child); let _ = reader.join(); Ok(())
 }
 
 pub fn read_frame(r: &mut impl Read) -> std::io::Result<(u32, i32, Vec<f32>)> {

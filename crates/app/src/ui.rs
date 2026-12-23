@@ -1,20 +1,17 @@
 //! The floating window. The subtitle card can be dragged and resized; a row of buttons sits above it and a
 //! gallery opens from there. The window is larger than what it shows: empty parts are transparent and let clicks through.
-use crate::{speak::Say, state::*};
+use crate::{speak::Say, state::*, sys::{self, Point}};
 use glass_tokens::{Back, Rgba, Tokens};
 use overlay::{button::*, live::*, render::*, text::Font};
 use std::collections::HashMap;
 use std::sync::{atomic::Ordering::*, mpsc::Sender, Arc};
 use std::time::{Duration, Instant};
 use wgpu::util::DeviceExt;
-use windows::Win32::{Foundation::POINT, UI::{Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON}, WindowsAndMessaging::GetCursorPos}};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::{Key, NamedKey};
-use winit::platform::windows::WindowAttributesExtWindows;
-use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowId, WindowLevel};
 
 // Logical pixels. The card's top-left corner is the fixed point of the whole layout.
@@ -38,9 +35,9 @@ fn key_step(k: &Key, shift: bool, v: i8) -> Option<i8> {
         Key::Named(NamedKey::PageDown) => v - 5, Key::Named(NamedKey::PageUp) => v + 5, Key::Named(NamedKey::Home) => -100, Key::Named(NamedKey::End) => 100, _ => return None }.clamp(-100, 100) as i8)
 }
 /// Where the pointer is and whether its button is down. A test can put "x y down" in the file KD_MOUSE, so it need not take the user's mouse.
-fn mouse() -> (POINT, bool) {
-    if let Some(t) = std::env::var_os("KD_MOUSE").map(|f| (0..50).find_map(|_| std::fs::read_to_string(&f).ok()).unwrap_or_default()) { let v: Vec<i32> = t.split_whitespace().filter_map(|x| x.parse().ok()).collect(); if let [x, y, d] = v[..] { return (POINT { x, y }, d != 0); } }
-    let mut p = POINT::default(); let _ = unsafe { GetCursorPos(&mut p) }; (p, unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0)
+fn mouse() -> (Point, bool) {
+    if let Some(t) = std::env::var_os("KD_MOUSE").map(|f| (0..50).find_map(|_| std::fs::read_to_string(&f).ok()).unwrap_or_default()) { let v: Vec<i32> = t.split_whitespace().filter_map(|x| x.parse().ok()).collect(); if let [x, y, d] = v[..] { return (Point { x, y }, d != 0); } }
+    sys::pointer()
 }
 fn tone_name(v: i8, light: bool) -> String {
     let n = match v { -100 => "Tối đặc", 100 => "Sáng đặc", 0 => "Kính trong", -99..=-56 => "Tối", 56..=99 => "Sáng", _ if light => "Sáng trong", _ => "Tối trong" };
@@ -58,7 +55,7 @@ pub struct Ui {
     s: Arc<Shared>, t: Tokens, say: Sender<Say>, g: Option<Gfx>, anim: HashMap<u16, Anim>,
     hover: Option<u16>, down: Option<u16>, near: bool, near_at: Instant, through: bool, panel: bool, tucked: bool, pressed: bool,
     /// Edge being pulled: which, where the pointer was, and the card and window at that moment.
-    grip: Option<(u8, POINT, (f32, f32), PhysicalPosition<i32>)>, dirty: Option<Instant>, robot: bool,
+    grip: Option<(u8, Point, (f32, f32), PhysicalPosition<i32>)>, dirty: Option<Instant>, robot: bool,
     /// Slider being dragged: by the number or by the knob, start height, value at the start.
     slide: Option<(bool, f32, i8)>, /** finger on the screen: its id and what it touched first */ finger: Option<(u64, u16)>, shift: bool, focus: bool,
     /// Test runs only: pictures still to take, as (value or reset, file), and when to take the next.
@@ -140,7 +137,7 @@ impl Ui {
             row(50, 204.0, "Giọng đọc: bấm ▶ để nghe thử và chọn", 36.0, 112.0, self.s.cfg.tts_voice.voices.iter().map(|o| (if busy && o.name == p.voice { "♪ Đang đọc".into() } else { format!("▶ {}", o.name) }, font, Act::Voice(o.name.clone()), o.name == p.voice, look, Kind::Neutral, 14.0)).collect());
             row(60, 276.0, "Khi nói tiếng Việt vào micro, dịch sang", 36.0, 112.0, REPLY.iter().map(|r| (r.1.into(), font, Act::Reply(r.0), r.0 == p.reply, look, Kind::Neutral, 14.0)).collect());
             let set = self.tone(); let f = (set as f32 + 100.0) / 200.0; let bar = |key, dx: f32, dy: f32, w: f32, h: f32, c| Node { key, rect: [x + SX + dx, y + SY + dy, w, h], skin: Skin::Flat(c, 0.0), px: 13.0, radius: 3.0, opacity: 1.0, ..base.clone() };
-            let hint = if self.access.contrast { "Windows đang bật tương phản cao nên nền luôn tối đặc" } else { "Nền phụ đề: tối đặc, kính trong, sáng đặc" };
+            let hint = if self.access.contrast { sys::CONTRAST_ON } else { "Nền phụ đề: tối đặc, kính trong, sáng đặc" };
             v.push(plain(70, x + 12.0, y + 348.0, PW - 24.0, 18.0, hint, 13.0, Font::Segoe, 0.72));
             v.push(bar(71, 0.0, -3.0, SW, 6.0, [120.0, 124.0, 134.0, 1.0]));
             for (i, at) in [0.0, 0.5, 1.0].into_iter().enumerate() { v.push(bar(78 + i as u16, (SW - 3.0) * at, -8.0, 3.0, 16.0, [120.0, 124.0, 134.0, 1.0])); }
@@ -248,8 +245,8 @@ impl Ui {
             Act::Wake(Wake::Source) => { let m = !s.mic.fetch_xor(true, Relaxed); s.log(format!("mic={m}")); s.write_live();
                 // The voice would talk over the people in the room and be heard by the microphone, so it starts silent there.
                 s.mode.store(if m { SUB } else { VOICE }, Relaxed); s.edit(|t| { t.vi.clear() }); s.cues.lock().unwrap().clear(); }
-            Act::Wake(Wake::Mode(m)) => { s.mode.store(m, Relaxed); s.edit(|t| { t.vi.clear(); t.status = ["Chỉ phụ đề", "Phụ đề và giọng", "Tắt tiếng gốc"][m as usize].into() }); }
-            Act::Wake(Wake::Duck) => { let d = !s.deep.fetch_xor(true, Relaxed); s.edit(|t| { t.vi.clear(); t.status = if d { "Tắt hẳn tiếng gốc khi đọc" } else { "Hạ nhỏ tiếng gốc khi đọc" }.into() }); }
+            Act::Wake(Wake::Mode(m)) => { s.mode.store(m, Relaxed); s.edit(|t| { t.vi.clear(); t.status = ["Chỉ phụ đề", "Phụ đề và giọng", if sys::CAN_DUCK { "Tắt tiếng gốc" } else { sys::NO_DUCK }][m as usize].into() }); }
+            Act::Wake(Wake::Duck) => { let d = !s.deep.fetch_xor(true, Relaxed); s.edit(|t| { t.vi.clear(); t.status = if !sys::CAN_DUCK { sys::NO_DUCK } else if d { "Tắt hẳn tiếng gốc khi đọc" } else { "Hạ nhỏ tiếng gốc khi đọc" }.into() }); }
             Act::Wake(Wake::Panel) => { self.tucked = false; self.panel = !self.panel; self.near_at = Instant::now(); s.log(format!("panel={}", self.panel)); }
             Act::Wake(Wake::Redraw | Wake::Glass) | Act::Grip(_) | Act::Drag | Act::Slide(_) => {}
             Act::Look(k) => { s.prefs.lock().unwrap().look = k; self.dirty = Some(Instant::now()); }
@@ -266,7 +263,7 @@ impl Ui {
     }
 
     fn resize(&mut self) {
-        let Some(g) = &mut self.g else { return }; let sz = g.win.inner_size(); if sz.width == 0 { return; }
+        let Some(g) = &mut self.g else { return }; let sz = g.win.inner_size(); if sz.width == 0 { return; } sys::scaled(g.win.scale_factor());
         (g.conf.width, g.conf.height) = (sz.width, sz.height); g.surf.configure(&g.r.dev, &g.conf);
         g.back = backdrop(&g.r, sz.width, sz.height); g.soft = g.r.soften(&self.t.button, g.win.scale_factor() as f32, &g.back, None); g.win.request_redraw();
     }
@@ -326,7 +323,7 @@ impl Ui {
         if p.size != z { p.size = z; self.dirty = Some(Instant::now()); if let Some(g) = &self.g { g.win.request_redraw(); } }
     }
     /// Pulls the held edges to the pointer. The opposite edges stay where they are, so for left and top the window moves along.
-    fn pull(&mut self, p: POINT) {
+    fn pull(&mut self, p: Point) {
         let (Some((m, a, (w, h), o)), Some(g)) = (self.grip, &self.g) else { return }; let win = g.win.clone(); let d = win.scale_factor() as f32;
         let (dx, dy) = ((p.x - a.x) as f32 / d, (p.y - a.y) as f32 / d);
         if m == MOVE { win.set_outer_position(PhysicalPosition::new(o.x + p.x - a.x, o.y + p.y - a.y)); return; }
@@ -353,26 +350,24 @@ fn backdrop(r: &Renderer, w: u32, h: u32) -> wgpu::Texture {
 impl ApplicationHandler<Wake> for Ui {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.g.is_some() { return; }
-        let win = Arc::new(el.create_window(Window::default_attributes().with_title("GlossLens").with_decorations(false).with_transparent(true)
-            .with_window_level(WindowLevel::AlwaysOnTop).with_active(false).with_resizable(false).with_no_redirection_bitmap(true).with_undecorated_shadow(false)
-            .with_inner_size(LogicalSize::new(W, H))).unwrap());
+        let look = Window::default_attributes().with_title("GlossLens").with_decorations(false).with_transparent(true)
+            .with_window_level(WindowLevel::AlwaysOnTop).with_active(false).with_resizable(false).with_inner_size(LogicalSize::new(W, H));
+        let win = Arc::new(el.create_window(sys::attributes(look)).unwrap());
         let (saved, (cw, ch)) = { let p = self.s.prefs.lock().unwrap(); (p.card, p.size) }; let d = win.scale_factor() as f32;
         // The remembered place counts only if it is still on a screen.
         let ok = saved.filter(|c| win.available_monitors().any(|m| { let (o, z) = (m.position(), m.size()); c.0 > o.x - 200 && c.1 > o.y && c.0 < o.x + z.width as i32 - 120 && c.1 < o.y + z.height as i32 - 60 }));
         let card = ok.or_else(|| win.primary_monitor().map(|m| { let (o, z) = (m.position(), m.size());
             (o.x + (z.width as f32 - cw * d) as i32 / 2, o.y + (z.height as f32 * 0.90 - ch * d) as i32) }));
         if let Some(c) = card { win.set_outer_position(PhysicalPosition::new(c.0 - (CX * d) as i32, c.1 - (CY * d) as i32)); }
-        let mut i = wgpu::InstanceDescriptor::new_without_display_handle(); i.backends = wgpu::Backends::DX12;
-        i.backend_options.dx12.presentation_system = wgpu::Dx12SwapchainKind::DxgiFromVisual;
+        let mut i = wgpu::InstanceDescriptor::new_without_display_handle(); i.backends = API;
+        #[cfg(windows)] { i.backend_options.dx12.presentation_system = wgpu::Dx12SwapchainKind::DxgiFromVisual; }
         let inst = wgpu::Instance::new(i); let surf = inst.create_surface(win.clone()).unwrap();
         let ad = pollster::block_on(inst.request_adapter(&wgpu::RequestAdapterOptions { compatible_surface: Some(&surf), ..Default::default() })).unwrap();
         let (dev, q) = pollster::block_on(ad.request_device(&Default::default())).unwrap();
         let z = win.inner_size(); let mut conf = surf.get_default_config(&ad, z.width, z.height).unwrap();
-        conf.format = wgpu::TextureFormat::Rgba8Unorm; conf.alpha_mode = wgpu::CompositeAlphaMode::PreMultiplied; conf.present_mode = wgpu::PresentMode::Fifo;
+        conf.format = FMT; conf.alpha_mode = wgpu::CompositeAlphaMode::PreMultiplied; conf.present_mode = wgpu::PresentMode::Fifo;
         surf.configure(&dev, &conf); let r = Renderer::new(dev, q); let back = backdrop(&r, z.width, z.height); let soft = r.soften(&self.t.button, d, &back, None);
-        let h = match win.window_handle().unwrap().as_raw() { RawWindowHandle::Win32(h) => windows::Win32::Foundation::HWND(h.hwnd.get() as *mut _), _ => unreachable!() };
-        if std::env::var_os("KD_FRAME").is_none() { let ok = no_frame(h); self.s.log(format!("outline removed: {ok}")); }
-        if std::env::var_os("KD_NOGLASS").is_none() && !hide_from_capture(h, true) { self.s.log("cannot hide from capture"); }
+        sys::dress(&win, &self.s);
         win.request_redraw(); self.g = Some(Gfx { win, surf, conf, r, soft, back }); self.s.log("window ready");
     }
     fn user_event(&mut self, el: &ActiveEventLoop, w: Wake) { self.act(el, Act::Wake(w)); }

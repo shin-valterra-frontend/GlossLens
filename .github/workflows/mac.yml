@@ -1,0 +1,31 @@
+name: Mac
+on:
+  push: { branches: [macos] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: mac, cancel-in-progress: true }
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "cargo-${{ hashFiles('Cargo.lock') }}" }
+      - name: Build and test
+        run: bash tools/ci_mac.sh build
+      - name: Look
+        if: always()
+        run: bash tools/ci_mac.sh look
+      - name: Install
+        if: always()
+        run: bash tools/ci_mac.sh install
+      - name: Listen, translate, speak
+        if: always()
+        run: bash tools/ci_mac.sh use
+      - name: Keep the results on a branch
+        if: always()
+        run: |
+          cd out; git init -q -b mac-results; git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Results of ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" mac-results
