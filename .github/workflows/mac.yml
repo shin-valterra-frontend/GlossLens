@@ -6,12 +6,13 @@ permissions: { contents: write }
 concurrency: { group: mac, cancel-in-progress: true }
 jobs:
   mac:
-    runs-on: macos-15
+    runs-on: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry\ntarget", key: "cargo-${{ hashFiles('Cargo.lock') }}" }
+        with: { path: "~/.cargo/registry\ntarget", key: "cargo-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}" }
       - name: Build and test
         run: bash tools/ci_mac.sh build
       - name: Look
@@ -26,6 +27,6 @@ jobs:
       - name: Keep the results on a branch
         if: always()
         run: |
-          cd out; git init -q -b mac-results; git add -A
+          cd out; git init -q -b results-${{ matrix.os }}; git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Results of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" mac-results
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" results-${{ matrix.os }}
