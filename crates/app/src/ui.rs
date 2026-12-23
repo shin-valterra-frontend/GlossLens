@@ -516,13 +516,14 @@ impl Ui {
                 let (mut top, mut bottom, mut edge, mut shadow, mut ink) = match *p {
                     Pane::Plate => (w(0.11), w(0.03), 0.42, 0.0, 255.0), Pane::Well => (k(0.30), k(0.14), 0.16, 0.0, 255.0), Pane::Tile => (w(0.19), w(0.07), 0.38, 0.30, 255.0),
                     // Off is a dark grey glass; on is the bright colour of the look.
-                    Pane::Off => ([44.0, 46.0, 52.0, 0.92], [26.0, 28.0, 33.0, 0.90], 0.62, 0.42, 255.0),
-                    Pane::Chosen => { let (c, i) = self.tint(now); ([c[0], c[1], c[2], 0.96], [c[0] * 0.74, c[1] * 0.74, c[2] * 0.78, 0.90], 0.62, 0.42, i) }
-                    Pane::Look(l, on) => { let (c, i) = self.tint(l); if on { ([c[0], c[1], c[2], 0.94], [c[0] * 0.72, c[1] * 0.72, c[2] * 0.76, 0.86], 1.0, 0.36, i) } else { ([44.0, 46.0, 52.0, 0.92], [26.0, 28.0, 33.0, 0.90], 0.42, 0.36, i) } }
+                    // One rule for every switch: off is dark, tinted glass; on is lit green.
+                    Pane::Off => ([24.0, 26.0, 32.0, 0.78], [12.0, 14.0, 18.0, 0.82], 0.62, 0.42, 255.0),
+                    Pane::Chosen => { let _ = now; ([70.0, 220.0, 130.0, 0.96], [34.0, 168.0, 96.0, 0.92], 0.62, 0.42, 255.0) }
+                    Pane::Look(_, on) => { if on { ([70.0, 220.0, 130.0, 0.94], [34.0, 168.0, 96.0, 0.88], 1.0, 0.36, 255.0) } else { ([24.0, 26.0, 32.0, 0.78], [12.0, 14.0, 18.0, 0.82], 0.42, 0.36, 255.0) } }
                     Pane::Glow(c) => (c, c, 0.0, 0.0, 255.0) };
                 if self.access.contrast { if matches!(p, Pane::Glow(_)) { top[3] = 0.0; } edge = if matches!(p, Pane::Tile | Pane::Chosen | Pane::Look(..)) { 1.0 } else { 0.5 }; shadow = 0.0; if !matches!(p, Pane::Chosen | Pane::Look(..)) { ink = 255.0; } }
-                // Pressed, a switch flashes bright blue; hovered, it brightens to white.
-                if hot || held { let q = if held { [40.0, 150.0, 255.0] } else { [255.0; 3] }; let m = if held { 0.34 } else { 0.12 }; for c in [&mut top, &mut bottom] { let a = c[3] + (1.0 - c[3]) * m; for i in 0..3 { c[i] = (c[i] * c[3] * (1.0 - m) + q[i] * m) / a.max(0.001); } c[3] = a; } }
+                // Pressed, a switch flashes green; hovered, it brightens to white.
+                if hot || held { let q = if held { [70.0, 220.0, 130.0] } else { [255.0; 3] }; let m = if held { 0.34 } else { 0.12 }; for c in [&mut top, &mut bottom] { let a = c[3] + (1.0 - c[3]) * m; for i in 0..3 { c[i] = (c[i] * c[3] * (1.0 - m) + q[i] * m) / a.max(0.001); } c[3] = a; } }
                 (b, Style { fill: [0.0; 4], border: w(edge), top, bottom, shadow: k(shadow), label: [ink, ink, ink, 1.0], shadow_y: 3.0, shadow_blur: 9.0, scale: if held && !calm { 0.97 } else { 1.0 }, text_shadow: 0.0, depth: 0.0, sink: 0.0 }) }
         }
     }
