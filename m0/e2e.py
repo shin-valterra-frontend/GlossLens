@@ -21,7 +21,7 @@ if os.environ.get("KD_APP"):      # an installed copy, run as if this PC had no 
     env = {k: v for k, v in env.items() if not k.upper().startswith(("HF_", "OLLAMA", "PYTHON", "CUDA", "TORCH", "XDG"))}
     env.update(PATH=r"C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0", USERPROFILE=home, HOME=home, APPDATA=home, LOCALAPPDATA=home)
 log = f"{A}/data/app.log"
-if any(n in subprocess.run(["tasklist"], capture_output=True, text=True).stdout for n in ("glosslens.exe", "kinh-dich.exe")): raise SystemExit("the app is already open (maybe in use): a test copy would close itself")
+if "glosslens.exe" in subprocess.run(["tasklist"], capture_output=True, text=True).stdout: raise SystemExit("the app is already open (maybe in use): a test copy would close itself")
 if os.path.exists(log): os.remove(log)
 p = subprocess.Popen([exe], env=env); t = time.time()
 rd = lambda: open(log, encoding="utf-8").read() if os.path.exists(log) else ""

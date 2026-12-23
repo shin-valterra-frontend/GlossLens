@@ -4,7 +4,7 @@ from ctypes import wintypes as w
 u = c.windll.user32; u.SetProcessDPIAware(); u.FindWindowW.restype = w.HWND; u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]; u.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
 R = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); O = os.path.abspath(sys.argv[1]); os.makedirs(O, exist_ok=True); P = f"{R}/data/user_prefs.toml"; M = f"{O}/mouse.txt"; L = f"{R}/data/app.log"
 keep = open(P, encoding="utf-8").read() if os.path.exists(P) else ""; open(P, "w").write('voice = "Adam"\n'); open(M, "w").write("5 5 0")
-UI = any(n in subprocess.run(["tasklist"], capture_output=True, text=True).stdout for n in ("glosslens.exe", "kinh-dich.exe")); print("window only, the app is in use" if UI else "with voice")
+UI = "glosslens.exe" in subprocess.run(["tasklist"], capture_output=True, text=True).stdout; print("window only, the app is in use" if UI else "with voice")
 p = subprocess.Popen([f"{R}/target/release/glosslens.exe"], env=dict(os.environ, KD_MOUSE=M, KD_EXIT="45", KD_OUT="CABLE Input", KD_DUCK_PID=str(os.getpid()), **({"KD_UI_ONLY": "1"} if UI else {})))
 rd = lambda: open(L, encoding="utf-8").read() if os.path.exists(L) else ""; time.sleep(1); t = time.time()
 while ("window ready" if UI else "voice ready") not in rd() and time.time() - t < 30: time.sleep(.2)

@@ -34,17 +34,17 @@ Mỗi dòng là một ý trọn vẹn, tối đa hai dòng một lần. Khung tr
 <tr><td><img src="docs/giong-doc.png" alt="Tiếng gốc nhỏ lại khi giọng Việt đọc"></td><td>
 
 ### Nghe thay vì nhìn
-Năm giọng Việt, nam và nữ. Khi đọc, tiếng gốc tự nhỏ lại rồi trở về như cũ. Bạn cứ làm việc khác.
+Năm giọng Việt, nam và nữ. Khi đọc, tiếng gốc tự nhỏ lại rồi trở về như cũ. Thấy còn to, xoay núm cho vừa tai. Bạn cứ làm việc khác.
 </td></tr>
 <tr><td><img src="docs/micro.png" alt="Nói tiếng Việt vào micro, app hiện và đọc tiếng Anh"></td><td>
 
 ### Nói chuyện hai chiều
 Cắm micro vào: người kia nói tiếng Anh, bạn thấy tiếng Việt; bạn nói tiếng Việt, app đọc tiếng Anh ra loa.
 </td></tr>
-<tr><td><img src="docs/tuy-chon.png" alt="Bảng tùy chọn với kiểu nút, phông chữ, giọng đọc và độ trong của nền"></td><td>
+<tr><td><img src="docs/tuy-chon.png" alt="Bảng tùy chọn với ba núm xoay: giọng Việt, tiếng gốc, nền phụ đề; bên dưới là giọng đọc, phông chữ, màu"></td><td>
 
 ### Đẹp theo ý bạn
-Sáu kiểu nút, sáu phông chữ đủ dấu tiếng Việt, một thanh trượt từ tối đặc qua kính trong đến sáng đặc. Chữ luôn giữ độ tương phản dễ đọc.
+Sáu màu, sáu phông chữ đủ dấu tiếng Việt, một núm xoay từ tối đặc qua kính trong đến sáng đặc. Chữ luôn giữ độ tương phản dễ đọc.
 </td></tr>
 </table>
 
@@ -83,7 +83,7 @@ Trên Mac, `Alt` là phím `Option`.
 | Bật hoặc tắt dịch | nút **Bật dịch**, hoặc `Ctrl+Alt+D` |
 | Chuyển giữa tiếng máy tính và micro | nút **Máy tính/Micro**, hoặc `Ctrl+Alt+S` |
 | Chỉ phụ đề / có giọng đọc / tắt tiếng gốc | `Ctrl+Alt+1` / `2` / `3` |
-| Đổi kiểu nút, phông chữ, giọng, độ trong của nền | **Tùy chọn** |
+| Đổi giọng, phông chữ, màu, độ to và độ trong của nền | **Tùy chọn**, xoay núm hoặc lăn chuột trên núm |
 | Di chuyển, đổi kích thước | kéo khung; kéo cạnh hoặc góc; lăn chuột |
 
 - Khi giọng Việt đọc, tiếng của các app khác tự nhỏ lại rồi trở về như cũ, kể cả khi app bị tắt đột ngột.

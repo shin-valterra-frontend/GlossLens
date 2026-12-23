@@ -148,7 +148,7 @@ chủ dự án chọn làm theo cách của bài https://liquidglassdesign.com/b
 - Nền sáng thì nhãn gần đen và bỏ bóng chữ.
 - Tắt trong suốt hoặc tương phản cao thì nền đặc, viền trắng. Giảm chuyển động thì không thu nhỏ.
 - Nút nổi khối theo góc nhìn 3/4 (chủ dự án yêu cầu ngày 23/12/2026): mặt vát, thành bên dày 5px, vệt sáng góc trên trái, bóng sâu. Khi nhấn, mặt nút lún xuống còn đế đứng yên. Số ở `[button.depth]`; amount = 0 là bản phẳng của bài.
-- Phông: tên ứng dụng và tiêu đề lớn dùng Playfair Display Italic, dự phòng Cormorant Garamond Italic (đều đủ dấu tiếng Việt, giấy phép OFL, nằm ở `assets/fonts`). Nút và phụ đề dùng Segoe UI cho dễ đọc.
+- Phông (sửa 23/12/2026 theo yêu cầu): phụ đề và nút dùng phông thẳng, cứng cáp. Mặc định Be Vietnam Pro, thêm Montserrat và Barlow; Segoe UI, Playfair Display, Cormorant Garamond vẫn chọn được. Tất cả đủ dấu tiếng Việt, giấy phép OFL, nằm ở `assets/fonts` (trừ Segoe UI của Windows).
 - Trên nền video nhiều màu, chữ trắng của nút có chỗ chỉ đạt 3,6:1. Thanh điều khiển phải có scrim để đạt 4,5:1, làm ở M4.
 - Không đặt kính trên kính: khi nút nằm trong thanh điều khiển thì chỉ thanh làm mờ nền.
 
@@ -233,4 +233,5 @@ Các điểm còn lại chưa xác minh:
 - Tiến trình canh (`--guard`) trả âm lượng khi app chết đột ngột. Chỉ cho chạy một bản.
 - Lớp phủ bị loại khỏi ảnh chụp và chia sẻ màn hình vì nền kính phải đọc màn hình thật.
 - Chưa làm: bộ cài cho máy khác. Bản hiện tại cần Python, model và Ollama đã có trên máy này.
-- Thanh trượt nền phụ đề từ -100 (tối đặc) qua 0 (kính trong, mặc định) đến +100 (sáng đặc), thay bản 0–100%. Đảo cặp màu chữ và nền khi vượt ±15 sang phía bên kia. Khấc hút ở -100, 0, +100. Hai đầu tắt mờ và tắt đọc màn hình. Gần 0 chữ có viền. Giá trị trong `[veil]` của `glass.tokens.toml`; lưu `tone`, `light` trong `data/user_prefs.toml`. Kiểm thử: `m0/test_veil.py`.
+- Núm xoay nền phụ đề (trước là thanh trượt) từ -100 (tối đặc) qua 0 (kính trong, mặc định) đến +100 (sáng đặc), thay bản 0–100%. Đảo cặp màu chữ và nền khi vượt ±15 sang phía bên kia. Khấc hút ở -100, 0, +100. Hai đầu tắt mờ và tắt đọc màn hình. Gần 0 chữ có viền. Giá trị trong `[veil]` của `glass.tokens.toml`; lưu `tone`, `light` trong `data/user_prefs.toml`. Kiểm thử: `m0/test_veil.py`.
+- Bảng tùy chọn "bàn chỉnh âm" (duyệt 23/12/2026): ba núm giọng Việt, tiếng gốc khi đọc, nền phụ đề; ba trang giọng đọc, phông chữ, màu và ngôn ngữ. Mọi nút là chữ nhật bo tròn trên nhiều lớp kính, không dùng viên thuốc. Tiếng gốc: tự động -12 dB (còn 25%), hoặc tự chỉnh 0–100%, đổi là nghe thử ngay 1,5 giây.

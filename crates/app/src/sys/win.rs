@@ -40,7 +40,7 @@ pub fn hotkeys(p: EventLoopProxy<Wake>) {
 pub fn already_running(_: &Path) -> bool {
     use windows::{core::w, Win32::{Foundation::*, System::Threading::CreateMutexW, UI::WindowsAndMessaging::{FindWindowW, IsWindowVisible, SetForegroundWindow}}};
     for _ in 0..100 { unsafe {
-        let Ok(h) = CreateMutexW(None, true, w!("Local\\KinhDichRealTime")) else { return false };
+        let Ok(h) = CreateMutexW(None, true, w!("Local\\GlossLens")) else { return false };
         if GetLastError() != ERROR_ALREADY_EXISTS { return false; }   // the handle is kept until the process ends
         let _ = CloseHandle(h);
         if let Some(w) = FindWindowW(None, w!("GlossLens")).ok().filter(|w| IsWindowVisible(*w).as_bool()) { let _ = SetForegroundWindow(w); return true; }

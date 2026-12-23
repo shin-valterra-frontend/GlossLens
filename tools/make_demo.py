@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 R = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); O = os.path.abspath(sys.argv[1]); os.makedirs(O, exist_ok=True)
 K = 2; W, H = 1600, 900; WW, WH = 1466, 1330; OX, OY = 310, 214; FPS = 12        # picture, app window, and where the window lies in the picture
-F = lambda name, px: ImageFont.truetype(dict(play=f"{R}/assets/fonts/PlayfairDisplay-Italic.ttf", semi="C:/Windows/Fonts/seguisb.ttf", text="C:/Windows/Fonts/segoeui.ttf", mono="C:/Windows/Fonts/consola.ttf")[name], int(px * K))
+F = lambda name, px: ImageFont.truetype(dict(play=f"{R}/assets/fonts/Montserrat-SemiBold.ttf", semi=f"{R}/assets/fonts/BeVietnamPro-SemiBold.ttf", text=f"{R}/assets/fonts/BeVietnamPro-SemiBold.ttf", mono="C:/Windows/Fonts/consola.ttf")[name], int(px * K))
 def ramp(stops, h, w):
     y = np.linspace(0, 1, h)[:, None]; c = np.stack([np.interp(y[:, 0], [s[0] for s in stops], [s[1][i] for s in stops]) for i in range(3)], 1); return Image.fromarray(np.repeat(c[:, None], w, 1).astype("uint8"))
 def scene(kind):
@@ -37,11 +37,11 @@ def shade(im, y, h):      # a soft dark band so that headlines read on any scene
     a = np.asarray(im).astype(float); r = np.arange(a.shape[0]) / K; k = 1 - .55 * np.exp(-((r - y) / h) ** 2); return Image.fromarray((a * k[:, None, None]).astype("uint8"))
 def head(im, text, sub="", t=1.0):
     im = shade(im, 95, 110); d = Image.new("RGBA", im.size); q = ImageDraw.Draw(d); dy = (1 - ease(t)) * 16
-    q.text((W / 2 * K, (88 + dy) * K), text, font=F("play", 50), fill=(255, 255, 255, int(255 * ease(t))), anchor="mm")
-    if sub: q.text((W / 2 * K, (146 + dy) * K), sub, font=F("text", 24), fill=(235, 240, 248, int(235 * ease(t))), anchor="mm")
+    q.text((W / 2 * K, (88 + dy) * K), text, font=F("play", 44), fill=(255, 255, 255, int(255 * ease(t))), anchor="mm")
+    if sub: q.text((W / 2 * K, (146 + dy) * K), sub, font=F("text", 21), fill=(235, 240, 248, int(235 * ease(t))), anchor="mm")
     im.paste(d, (0, 0), d); return im
 def pill(im, who, text, x, y, t, col, level=1.0, clock=0.0):      # who is speaking, with a moving wave
-    d = Image.new("RGBA", im.size); q = ImageDraw.Draw(d); f = F("text", 23); w = q.textlength(text, font=f) / K + 190
+    d = Image.new("RGBA", im.size); q = ImageDraw.Draw(d); f = F("text", 21); w = q.textlength(text, font=f) / K + 190
     q.rounded_rectangle([x * K, y * K, (x + w) * K, (y + 54) * K], 27 * K, fill=(10, 14, 24, 190), outline=(255, 255, 255, 60), width=K)
     for i in range(12): a = 3 + 15 * level * abs(math.sin(clock * 9 + i * 1.7) * math.sin(clock * 3.1 + i)); q.line([(x + 24 + i * 6) * K, (y + 27 - a) * K, (x + 24 + i * 6) * K, (y + 27 + a) * K], fill=col, width=3 * K)
     q.text(((x + 108) * K, (y + 27) * K), who, font=F("semi", 20), fill=col, anchor="lm"); q.text(((x + 150) * K, (y + 27) * K), text[:int(len(text) * t + .5)], font=f, fill=(255, 255, 255), anchor="lm"); im.paste(d, (0, 0), d); return im
@@ -54,26 +54,26 @@ def paste(bg, win, t=1.0):
 
 lake, dots = scene("lake"), scene("dots"); BG = [x.crop((0, 0, W * K, H * K)) for x in (lake, dots)]
 EN = "This lake was carved by ice, twelve thousand years ago."; A, B = "Hồ này do băng đá tạo thành,\ncách đây mười hai nghìn năm.", "Mỗi mùa hè, đàn chim lại quay về,\nđúng vào tuần đầu tháng Sáu."
-size = dict(w=900, h=102); a = shots("a", lake, [dict(size, on=True, tone=-22, look="blue", text=A, bare=True), dict(text=B)])
-up = [round(-100 + 200 * i / 20) for i in range(21)]; T = "Kéo sang trái là tối,\nkéo sang phải là sáng."
-b = shots("b", dots, [dict(size, on=True, panel=True, look="blue", tone=v, text=T, voice="Adam") for v in up] + [dict(tone=-22, look=l, panel=True, text="Sáu kiểu nút, ba phông chữ,\nnăm giọng đọc.", voice=v, busy=True) for l, v in (("violet", "Mỹ Duyên"), ("pink", "Trúc Ly"), ("jade", "Đức Trí"), ("light", "Anh Khôi"))])
-c = shots("c", dots, [dict(size, on=True, mic=True, tone=-22, look="blue", text="Đang nghe", bare=True), dict(text="Hi, I will send you\nthe report next week.")])
+size = dict(w=900, h=102); a = shots("a", lake, [dict(size, on=True, tone=-22, look="blue", font="bevietnam", text=A, bare=True), dict(text=B)])
+up = [round(-100 + 200 * i / 20) for i in range(21)]; T = "Xoay sang trái là tối,\nxoay sang phải là sáng."
+b = shots("b", dots, [dict(size, on=True, panel=True, tab=0, look="blue", tone=-100, keep=-1)] + [dict(size, on=True, panel=True, tab=0, look="blue", font="bevietnam", keep=-1, loud=100, tone=v, text=T, voice="Adam") for v in up] + [dict(tone=-22, look=l, font=f, tab=t, voice=v, keep=k, text="Sáu màu, sáu phông chữ,\nnăm giọng đọc.") for l, f, t, v, k in (("violet", "montserrat", 1, "Mỹ Duyên", 60), ("jade", "barlow", 2, "Trúc Ly", 10), ("pink", "bevietnam", 0, "Đức Trí", 40)) for _ in (0, 1)])[1:]     # taken twice, as the very first is: the first shows the colours still changing
+c = shots("c", dots, [dict(size, on=True, mic=True, tone=-22, look="blue", font="bevietnam", text="Đang nghe", bare=True), dict(text="Hi, I will send you\nthe report next week.")])
 frames = []; add = lambda im: frames.append(im.resize((1000, 562), Image.LANCZOS)); n = lambda s: int(s * FPS); still = {}
 for i in range(n(2.4)): t = i / FPS; add(pill(head(BG[0].copy(), "Video hay, mà toàn tiếng nước ngoài?", t=t * 2.5), "EN", EN, 420, 196, t / 1.6, (120, 200, 255), clock=t))
 for i in range(n(4.0)):
     t = i / FPS; im = paste(BG[0], a[0], t * 3) if t < 2.1 else paste(paste(BG[0], a[0]), a[1], (t - 2.1) * 5)
     add(im := pill(head(im, "Phụ đề tiếng Việt, ngay trên video", "Ngắt câu theo ý. Trong như kính. Kéo đi đâu cũng được.", t * 2.5), "EN", EN if t < 2.1 else "And every summer, the birds return in the first week of June.", 420, 196, 1 if t < 2.1 else (t - 2.1) / 1.2, (120, 200, 255), clock=t)); still["phu-de"] = im if t < 2 else still["phu-de"]
 for i in range(n(3.6)):
-    t = i / FPS; k = ease((t - .5) * 2.5); im = head(paste(BG[0], a[1]), "Đọc luôn bằng giọng Việt", "Tiếng gốc tự nhỏ lại khi đọc, rồi trở về như cũ.", t * 2.5); im = meter(im, 380, 300, "Tiếng gốc", 1 - .8 * k, (120, 200, 255), t); im = meter(im, 820, 300, "Giọng Việt", k, (255, 190, 110), t + 5); add(im); still["giong-doc"] = im
-for i, x in enumerate([b[0]] * 5 + b[:21] + [b[20]] * 5): im = head(paste(BG[1], x), "Tối, trong hay sáng: kéo là đổi", t=i / 5); add(im)
-for x in b[21:]:
-    im = head(paste(BG[1], x), "Chọn kiểu bạn thích"); [add(im) for _ in range(7)]; still["tuy-chon"] = still.get("tuy-chon", im)
+    t = i / FPS; k = ease((t - .5) * 2.5); im = head(paste(BG[0], a[1]), "Đọc luôn bằng giọng Việt", "Tiếng gốc tự nhỏ lại khi đọc. Nhỏ đến đâu là do bạn xoay.", t * 2.5); im = meter(im, 380, 300, "Tiếng gốc", 1 - .8 * k, (120, 200, 255), t); im = meter(im, 820, 300, "Giọng Việt", k, (255, 190, 110), t + 5); add(im); still["giong-doc"] = im
+for i, x in enumerate([b[0]] * 5 + b[:21] + [b[20]] * 5): im = head(paste(BG[1], x), "Tối, trong hay sáng: xoay là đổi", t=i / 5); add(im)
+for x in b[22::2]:
+    im = head(paste(BG[1], x), "Chọn kiểu bạn thích"); [add(im) for _ in range(9)]; still["tuy-chon"] = still.get("tuy-chon", im)
 VN = "Chào anh, tuần sau em gửi báo cáo nhé."
 for i in range(n(3.8)):
     t = i / FPS; im = head(paste(BG[1], c[0]) if t < 1.7 else paste(paste(BG[1], c[0]), c[1], (t - 1.7) * 5), "Nói tiếng Việt, người kia nghe tiếng Anh", "Cắm micro, dịch hai chiều, đọc ra loa.", t * 2.5); add(im := pill(im, "VI", VN, 500, 300, t / 1.3, (255, 190, 110), 1 if t < 1.6 else .1, t)); still["micro"] = im
 for i in range(n(3.4)):
     t = i / FPS; im = Image.blend(BG[0], Image.new("RGB", BG[0].size, (8, 14, 24)), .62 * ease(t * 3)); d = Image.new("RGBA", im.size); q = ImageDraw.Draw(d)
-    q.text((800 * K, 330 * K), "GlossLens", font=F("play", 96), fill=(255, 255, 255), anchor="mm"); q.text((800 * K, 430 * K), "Chạy hoàn toàn trên máy bạn. Miễn phí. Mã nguồn mở.", font=F("text", 32), fill=(225, 234, 245), anchor="mm")
+    q.text((800 * K, 330 * K), "GlossLens", font=F("play", 88), fill=(255, 255, 255), anchor="mm"); q.text((800 * K, 430 * K), "Chạy hoàn toàn trên máy bạn. Miễn phí. Mã nguồn mở.", font=F("text", 28), fill=(225, 234, 245), anchor="mm")
     q.rounded_rectangle([330 * K, 520 * K, 1270 * K, 590 * K], 18 * K, fill=(0, 0, 0, 170), outline=(120, 200, 255, 160), width=K); q.text((800 * K, 555 * K), "git clone …/GlossLens.git; .\\GlossLens\\install.cmd", font=F("mono", 27), fill=(150, 220, 255), anchor="mm"); im.paste(d, (0, 0), d); add(im)
 D = f"{R}/docs"; shutil.rmtree(f"{O}/f", ignore_errors=True); os.makedirs(f"{O}/f")
 for i, f in enumerate(frames): f.save(f"{O}/f/{i:04}.png")
