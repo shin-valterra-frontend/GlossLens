@@ -1,10 +1,10 @@
 //! The floating window. The subtitle card can be dragged and resized; a row of buttons sits above it and a
 //! gallery opens from there. The window is larger than what it shows: empty parts are transparent and let clicks through.
-use crate::{emph, i18n, read::{Cover, Page, Patch, REACH}, speak::Say, state::*, sys::{self, Point}};
+use crate::{emph, i18n, read::{Page, Patch, REACH}, speak::Say, state::*, sys::{self, Point}};
 use glass_tokens::{Back, Rgba, Tokens};
 use lens::scan::{fingerprint, News, Watcher};
 use overlay::{button::*, live::*, render::*, rich::{self, Paint as Look, Rich}, text::Font};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::{atomic::Ordering::*, mpsc::Sender, Arc};
 use std::time::{Duration, Instant};
@@ -55,11 +55,9 @@ fn tone_name(v: i8, light: bool) -> &'static str { match v { -100 => "Tối đ�
 enum Skin { /** body colour, text opacity */ Flat(Rgba, f32), Glass(Pane), /** exactly this */ Raw(Style) }
 /// A picture instead of a body: a paragraph, or the page's colour over letters. With its opacity.
 #[derive(Clone)]
-enum Pic { Text(Rich, f32), Cover(Arc<Cover>, f32) }
+enum Pic { Text(Rich, f32) }
 fn flat(top: Rgba, border: Rgba, label: Rgba) -> Skin { Skin::Raw(Style { fill: [0.0; 4], border, top, bottom: [0.0; 4], shadow: [0.0; 4], label, shadow_y: 0.0, shadow_blur: 0.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }) }
 fn with(c: rich::Rgb, a: f32) -> Rgba { [c[0], c[1], c[2], a] }
-/// How much of the page the reading glass covers: nothing at 0, everything at both ends.
-fn cover_at(tone: i8) -> f32 { 1.0 - (1.0 - tone.unsigned_abs() as f32 / 100.0).powf(2.2) }
 /// Sheets of glass, from the back to the front.
 #[derive(Clone, Copy, PartialEq)]
 enum Pane { Plate, /** sunk in, holds a knob */ Well, Tile, Chosen, /** in the colour of a look; true is the chosen one */ Look(usize, bool), Glow(Rgba) }
@@ -81,7 +79,7 @@ pub struct Ui {
     steps: Vec<String>, step_at: Instant, page: Option<String>, shoot: Option<String>,
     page_out: Sender<Page>, watcher: Watcher, frame: u32, live: Option<Live>, live_at: Instant, access: Access, access_at: Instant,
     /// Paragraphs that were fitted to their places, when each block first showed, the phrases at the foot of the glass, the block under the pointer, and the phrase just asked for.
-    fits: RefCell<HashMap<u64, Rich>>, born: RefCell<HashMap<String, Instant>>, chips: RefCell<Vec<Node>>, cur: Option<String>, lift: Option<(String, Instant)>,
+    fits: RefCell<HashMap<u64, Rich>>, born: RefCell<HashMap<String, Instant>>, /** when the page under the glass had been read */ frost: Cell<Option<Instant>>, chips: RefCell<Vec<Node>>, cur: Option<String>, lift: Option<(String, Instant)>,
     /// The page is being read out: what has been handed to the voice so far.
     aloud: Option<Vec<String>>,
     /// Test runs only: the window stays off the screen (KD_AWAY) and reads the drawn desktop instead of the real one.
@@ -96,7 +94,7 @@ impl Ui {
             steps: std::env::var("KD_STEPS").map(|s| match s.strip_prefix('@') { Some(f) => std::fs::read_to_string(f).unwrap().lines().rev().map(String::from).collect(), None => s.split(',').rev().map(String::from).collect() }).unwrap_or_default(),
             grip: None, dirty: None, robot: std::env::var_os("KD_EXIT").is_some() && std::env::var_os("KD_MOUSE").is_none(),
             page_out, watcher: Watcher::default(), frame: 0, live: None, live_at: Instant::now() - Duration::from_secs(60), access: accessibility(), access_at: Instant::now(),
-            fits: Default::default(), born: Default::default(), chips: Default::default(), cur: None, lift: None, aloud: None, away: std::env::var_os("KD_AWAY").is_some(), sent: false }
+            fits: Default::default(), born: Default::default(), frost: Default::default(), chips: Default::default(), cur: None, lift: None, aloud: None, away: std::env::var_os("KD_AWAY").is_some(), sent: false }
     }
     fn tone(&self) -> i8 { if self.access.contrast { -100 } else { self.s.prefs.lock().unwrap().tone } }
     fn light(&self) -> bool { !self.access.contrast && self.s.prefs.lock().unwrap().light }
@@ -138,20 +136,23 @@ impl Ui {
         let base = Node { key: 0, rect: [0.0; 4], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: String::new(), px: 16.0, radius: 999.0, opacity: 0.94, wrap: false, font, act: None, left: false, art: Art::None, pic: None, clip: None };
         let mut v = vec![];
         if reading {
-            let light = self.light(); let veil = if light { self.t.veil.light } else { self.t.veil.dark }; let a = if p.view < 2 { cover_at(self.tone()) } else { 0.0 }; let ink = if light { emph::ON_LIGHT.text } else { [255.0; 3] };
+            let light = self.light(); let veil = if light { self.t.veil.light } else { self.t.veil.dark }; let a = self.cover_of(&p); let ink = if light { emph::ON_LIGHT.text } else { [255.0; 3] };
             let card = [CX, CY, cw, ch]; let pane = Node { radius: ROUND, opacity: 1.0, art: Art::Pane, ..base.clone() };
             v.push(Node { rect: [CX, CY, 1.0, 1.0], skin: flat([0.0; 4], [0.0; 4], [0.0; 4]), ..pane.clone() });       // a picture cannot come first
-            let (covers, texts) = if all && p.view < 2 { self.page_text(&p, &base, with(veil, a)) } else { Default::default() }; v.extend(covers);
-            let mut body = Style { fill: [0.0; 4], border: [214.0, 226.0, 226.0, if light { 0.55 } else { 0.62 }], top: with(veil, a), bottom: [0.0; 4], shadow: [0.0, 0.0, 0.0, 0.32], label: [0.0; 4], shadow_y: 8.0, shadow_blur: 26.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 };
+            let texts = if all && p.view < 2 { self.page_text(&p, &base, with(veil, a)) } else { vec![] };
+            // While the page moves the glass is clear, so that one sees where one is; it frosts over as soon as the page has been read.
+            let frost = if p.view == 2 || self.s.patches.lock().unwrap().is_empty() { 0.0 } else if !self.access.motion { 1.0 } else { (self.frost.get().map_or(0.0, |t| t.elapsed().as_secs_f32()) / 0.16).min(1.0) };
+            let mut body = Style { fill: [0.0; 4], border: [214.0, 226.0, 226.0, if light { 0.55 } else { 0.62 }], top: [0.0; 4], bottom: [0.0; 4], shadow: [0.0, 0.0, 0.0, 0.32], label: [0.0; 4], shadow_y: 8.0, shadow_blur: 26.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 };
             if light { body.border = [120.0, 130.0, 134.0, 0.6]; }
-            v.push(Node { key: 1, rect: card, skin: Skin::Raw(body), ..pane.clone() });
+            if frost < 1.0 { v.push(Node { key: 1, rect: card, skin: Skin::Raw(body), ..pane.clone() }); }
+            if frost > 0.0 { v.push(Node { key: 1, rect: card, skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), radius: ROUND, opacity: frost, ..base.clone() }); }
             v.extend(texts); if all { self.points(&p, &pane, with(veil, a), &v); } if p.emphasis == emph::LIST && p.view < 2 { v.extend(self.chips.borrow().iter().cloned()); }
             if !self.tucked {
                 let n = self.s.patches.lock().unwrap().iter().filter(|p| !p.vi.is_empty()).count();
                 let label = if !text.status.is_empty() { text.status.clone() } else if self.s.modes.paused.load(Relaxed) { "Đang đọc · tạm dừng".into() } else if n == 0 { "Đang đọc".into() } else { format!("Đang đọc · {n} đoạn") };
                 // The upper end of the card itself, with the page blurred behind it.
-                let mut head = body; head.fill = with(veil, 0.62 + 0.38 * a); head.top = [0.0; 4]; head.shadow = [0.0; 4];
-                v.push(Node { key: 5, rect: card, skin: Skin::Raw(head), radius: ROUND, opacity: 0.94, clip: Some([CX, CY, cw, HEAD]), ..base.clone() });
+                let mut head = body; head.fill = with(veil, 0.62); head.shadow = [0.0; 4];
+                if frost < 1.0 { v.push(Node { key: 5, rect: card, skin: Skin::Raw(head), radius: ROUND, opacity: 0.94, clip: Some([CX, CY, cw, HEAD]), ..base.clone() }); }
                 v.push(Node { key: 7, rect: [CX, CY, cw, HEAD], skin: Skin::Flat([0.0; 4], 0.0), opacity: 0.0, act: Some(Act::Drag), ..base.clone() });
                 let tiles = [(17, if self.aloud.is_some() { "Dừng đọc" } else { "Đọc" }, 76.0, Act::Aloud, self.aloud.is_some()), (18, "Trọn đoạn", 92.0, Act::Snap, p.snap), (19, "Bỏ menu", 84.0, Act::Menus, p.skip_menus), (4, "Nhấn từ", 78.0, Act::Strip, p.strip)]; let mut x = CX + cw - 14.0;
                 for (key, t, w, act, on) in tiles { x -= w; let hot = if self.hover == Some(key) { 0.16 } else { 0.0 };
@@ -186,10 +187,10 @@ impl Ui {
         }
         // The bar: a sheet of dark glass with the buttons on it.
         let glass = |key, rect, p, radius| Node { key, rect, skin: Skin::Glass(p), radius, opacity: 1.0, art: if matches!(p, Pane::Glow(_)) { Art::Glow } else { Art::Sheet }, ..base.clone() };
-        let bw = if sys::CAN_READ { 736.0 } else { 604.0 } + if reading { 0.0 } else { 106.0 }; let mut x = self.on_screen(CX + (cw - bw) / 2.0, bw);
+        let bw = if sys::CAN_READ { 760.0 } else { 604.0 } + if reading { 0.0 } else { 106.0 }; let mut x = self.on_screen(CX + (cw - bw) / 2.0, bw);
         v.push(Node { key: 9, rect: [x, CY - 82.0, bw, 62.0], skin: Skin::Flat(DOCK, 1.0), radius: 20.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() });
         v.push(glass(8, [x, CY - 82.0, bw, 62.0], Pane::Plate, 20.0)); x += 10.0;
-        if sys::CAN_READ { v.push(Node { label: if reading { "Đang đọc" } else { "Đang nghe" }.into(), px: 15.5, act: Some(Act::Wake(Wake::Reading)), ..glass(16, [x, CY - 72.0, 124.0, 42.0], Pane::Tile, 12.0) }); x += 132.0; }
+        if sys::CAN_READ { for (key, w, label, on) in [(40, 70.0, "Nghe", !reading), (41, 70.0, "Đọc", reading)] { v.push(Node { label: label.into(), px: 15.5, act: Some(Act::Wake(Wake::Reading)).filter(|_| !on), ..glass(key, [x, CY - 72.0, w, 42.0], if on { Pane::Chosen } else { Pane::Tile }, 12.0) }); x += w + 8.0; } }
         for (key, w, label, act) in [(10, 164.0, if reading { ["Đè dịch", "Song ngữ", "Gốc"][p.view as usize] } else if on { "Tắt dịch" } else { "Bật dịch" }, Wake::Toggle), (11, 122.0, if reading { if self.s.modes.paused.load(Relaxed) { "Quét tiếp" } else { "Tạm dừng" } } else if mic { "Micro" } else { "Máy tính" }, Wake::Source),
             (12, 122.0, if self.panel { "Đóng bảng" } else { "Tùy chọn" }, Wake::Panel), (4, 98.0, "Nhấn từ", Wake::Redraw), (14, 98.0, "Ẩn nút", Wake::Redraw), (13, 46.0, "×", Wake::Quit)] {
             if key == 4 && reading { continue; }      // there it is on the glass itself
@@ -246,8 +247,10 @@ impl Ui {
 
     /// Letters that can be read on the page as the glass shows it.
     fn page_ink(&self, p: &config::Prefs) -> &'static emph::Ink {
-        let veil = if self.light() { self.t.veil.light } else { self.t.veil.dark }; let back = self.s.patches.lock().unwrap().first().map_or([255.0; 3], |q| q.cover.back); emph::ink_on(emph::mix(back, veil, if p.view < 2 { cover_at(self.tone()) } else { 0.0 }))
+        let veil = if self.light() { self.t.veil.light } else { self.t.veil.dark }; let back = self.s.patches.lock().unwrap().first().map_or([255.0; 3], |q| q.cover.back); emph::ink_on(emph::mix(back, veil, self.cover_of(p)))
     }
+    /// How much of the page's colour the reading glass takes: the same sheet as the subtitle card, from clear glass at 0 to solid at both ends. None over the bare original.
+    fn cover_of(&self, p: &config::Prefs) -> f32 { if p.view < 2 { self.t.veil.at(self.t.veil.card, self.tone()) } else { 0.0 } }
     /// Puts the words of the app into the language chosen for them. Names, translations and what stands on the page are left alone.
     fn localise(&self, v: &mut [Node]) {
         let lang = self.s.prefs.lock().unwrap().lang.clone(); let one = |t: &str| match t.split_once(' ') { Some((n, w)) if n.bytes().all(|b| b.is_ascii_digit()) => format!("{n} {}", i18n::tr(&lang, w)), _ => i18n::tr(&lang, t) };
@@ -269,18 +272,16 @@ impl Ui {
         Node { key: 2, rect, pic: Some(Pic::Text(r, 1.0)), ..base.clone() }
     }
 
-    /// The translations, set in the places of the originals as if the page had been written that way: what hides the originals, and the texts. `veil` is the glass over the page.
-    fn page_text(&self, p: &config::Prefs, base: &Node, veil: Rgba) -> (Vec<Node>, Vec<Node>) {
-        let (mut covers, mut texts) = (vec![], vec![]); let Some((o, d)) = self.g.as_ref().and_then(|g| Some((g.win.outer_position().ok()?, g.win.scale_factor() as f32))) else { return (covers, texts) };
+    /// The translations, set in the places of the originals as if the page had been written that way: the glass blurs the originals away. `veil` is the glass over the page.
+    fn page_text(&self, p: &config::Prefs, base: &Node, veil: Rgba) -> Vec<Node> {
+        let mut texts = vec![]; let Some((o, d)) = self.g.as_ref().and_then(|g| Some((g.win.outer_position().ok()?, g.win.scale_factor() as f32))) else { return texts };
         let foot = if p.emphasis == emph::LIST { FOOT } else { 0.0 }; let glass: lens::Rect = [CX, CY + HEAD, p.lens.0, p.lens.1 - HEAD]; let clip = Some([glass[0], glass[1], glass[2], glass[3] - foot]); let all = self.s.patches.lock().unwrap(); let now = Instant::now();
         let place = |r: &lens::Rect| [(r[0] - o.x as f32) / d, (r[1] - o.y as f32) / d, r[2] / d, r[3] / d]; let seen = |q: &Patch| lens::inside(&place(&q.r), &glass) >= if p.snap { 0.05 } else { 0.95 };
-        let mut born = self.born.borrow_mut(); if born.len() > 300 { born.retain(|k, _| all.iter().any(|q| q.src == *k)); } if all.is_empty() { born.clear(); }
+        let mut born = self.born.borrow_mut(); if born.len() > 300 { born.retain(|k, _| all.iter().any(|q| q.src == *k)); } if all.is_empty() { born.clear(); self.frost.set(None); } else if self.frost.get().is_none() { self.frost.set(Some(now)); }
         let follow = self.cur.as_ref().filter(|c| all.iter().any(|q| q.src == **c)).cloned().or_else(|| all.iter().find(|q| q.kind == lens::Kind::Body && !q.vi.is_empty() && seen(q)).map(|q| q.src.clone()));
         for q in all.iter().filter(|q| seen(q)).take(80) {
             use lens::Kind::*; let r = place(&q.r); let done = !q.vi.is_empty(); let ground = emph::mix(q.cover.back, [veil[0], veil[1], veil[2]], veil[3]);
-            if !done && veil[3] < 0.5 { continue; }       // the original is still there to be read
             let age = if done && self.access.motion { (now - *born.entry(q.src.clone()).or_insert(now)).as_secs_f32() / 0.16 } else { 1.0 }; let shown = age.clamp(0.0, 1.0);
-            if done && veil[3] < 1.0 { let c = q.cover.r; covers.push(Node { key: 700, rect: place(&c), pic: Some(Pic::Cover(q.cover.clone(), shown)), clip, ..base.clone() }); }
             let ink = emph::ink_on(ground); let weight = match q.kind { Title => 800, Lead => 600, Cell if q.head => 600, _ => 400 }; let h = q.h / d; let px = (h * 0.94).clamp(11.0, 44.0); let single = q.lines <= 1;
             let style = if q.kind == Cell && p.emphasis == emph::SKIM { 0 } else { p.emphasis }; let quiet = !done || (style == emph::FOLLOW && follow.as_ref() != Some(&q.src));
             let paint = emph::paint(style, ink, ground, weight, quiet); let line = if q.kind == Title { 1.22 } else if single { 1.42 } else { ((r[3] - h) / (q.lines - 1) as f32 / px).clamp(1.30, 1.60) };
@@ -305,7 +306,7 @@ impl Ui {
             // The first line stands where the first line of the original stood.
             let (real, high) = (t.px / d * t.line, t.h as f32 / d); let y = if high <= r[3] && (single || q.kind == Title) { r[1] + (r[3] - high) / 2.0 } else { r[1] + h / 2.0 - real / 2.0 }; put(t, y);
         }
-        (covers, texts)
+        texts
     }
 
     /// The main points of the page in a strip at the foot of the glass, for the way of reading that has one. Kept, because hit testing needs them too.
@@ -539,7 +540,7 @@ impl Ui {
 
     fn draw(&mut self) {
         self.refresh_glass(); let calm = !self.access.motion; let op = if self.glassy() || self.solid() { 1.0 } else { 0.0 }; let nodes = self.scene(true); let now = Instant::now(); let mut moving = false;
-        if self.lift.as_ref().is_some_and(|l| l.1.elapsed() > Duration::from_secs(1)) { self.lift = None; } moving |= self.lift.is_some() || nodes.iter().any(|n| matches!(&n.pic, Some(Pic::Text(_, a) | Pic::Cover(_, a)) if *a < 1.0));
+        if self.lift.as_ref().is_some_and(|l| l.1.elapsed() > Duration::from_secs(1)) { self.lift = None; } moving |= self.lift.is_some() || nodes.iter().any(|n| n.key == 1 && n.opacity < 1.0 && self.reading() && self.frost.get().is_some()) || nodes.iter().any(|n| matches!(&n.pic, Some(Pic::Text(_, a)) if *a < 1.0));
         let ready: Vec<_> = nodes.into_iter().map(|n| {
             let (b, to) = self.style_of(&n);
             let st = if matches!(n.skin, Skin::Glass(..)) {
@@ -560,7 +561,6 @@ impl Ui {
         let put = |to: &wgpu::Texture, dpr: f32, soft: &Soft, (n, b, style): &(Node, glass_tokens::Button, Style), p: Paint| { let at = n.rect.map(|v| (v * dpr).round()); let clip = n.clip.map(|c| c.map(|v| (v * dpr).round())); let k = dpr / real;
             match &n.pic {
                 Some(Pic::Text(t, a)) => { let m = t.margin() as f32 * k; g.r.picture(to, [at[0] - m, at[1] - m, t.w as f32 * k + 2.0 * m, t.h as f32 * k + 2.0 * m], t.key(), *a, clip, || t.draw()); }
-                Some(Pic::Cover(c, a)) => g.r.picture(to, at, c.key, *a, clip, || (c.w, c.h, c.px.clone())),
                 None => g.r.draw(b, dpr, soft, to, &[Item { rect: at, style: *style, label: &n.label, focused: false, mark: None, px: n.px, radius: n.radius, opacity: if n.opacity > 0.0 { n.opacity.max(op) } else { 0.0 }, wrap: n.wrap, font: n.font, left: n.left, art: n.art, clip }], p) } };
         for n in &ready { put(&tex.texture, dpr, &g.soft, n, Paint::Keep); }
         if let Some(f) = std::env::var_os("KD_SNAP") { if self.live.as_ref().is_some_and(|l| l.frames() == 20) || self.shoot.is_some() {
