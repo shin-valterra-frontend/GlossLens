@@ -43,11 +43,22 @@ fn note(t: &str) { if std::env::var_os("KD_EXIT").is_some() { eprintln!("sound c
 /// Stereo samples of one block. macOS hands over one buffer for each channel.
 unsafe fn samples(b: &CMSampleBuffer) -> Option<Vec<f32>> {
     let mut room = [0u64; 32]; let list = room.as_mut_ptr().cast::<AudioBufferList>(); let mut block: *mut CMBlockBuffer = std::ptr::null_mut();
-    if b.audio_buffer_list_with_retained_block_buffer(std::ptr::null_mut(), list, std::mem::size_of_val(&room), None, None, 1 /* 16-byte alignment */, &mut block) != 0 { return None; }
-    let _keep = NonNull::new(block).map(|p| CFRetained::from_raw(p));
-    let bufs = std::slice::from_raw_parts((&raw const (*list).mBuffers).cast::<objc2_core_audio_types::AudioBuffer>(), (*list).mNumberBuffers as usize);
-    let ch: Vec<&[f32]> = bufs.iter().filter(|b| !b.mData.is_null()).map(|b| std::slice::from_raw_parts(b.mData as *const f32, b.mDataByteSize as usize / 4)).collect();
-    match ch[..] { [] => None, [x] if bufs[0].mNumberChannels == 2 => Some(x.to_vec()), [x] => Some(x.iter().flat_map(|v| [*v; 2]).collect()), [l, r, ..] => Some(l.iter().zip(r).flat_map(|(a, b)| [*a, *b]).collect()) }
+    // It wants exactly the size it asks for: a larger list is refused.
+    let mut size = 0usize; let ask = b.audio_buffer_list_with_retained_block_buffer(&mut size, std::ptr::null_mut(), 0, None, None, 0, std::ptr::null_mut());
+    if ask == 0 && size > 0 && size <= std::mem::size_of_val(&room) {
+        let got = b.audio_buffer_list_with_retained_block_buffer(std::ptr::null_mut(), list, size, None, None, 1 /* 16-byte alignment */, &mut block);
+        let _keep = NonNull::new(block).map(|p| CFRetained::from_raw(p));
+        if got == 0 {
+            let bufs = std::slice::from_raw_parts((&raw const (*list).mBuffers).cast::<objc2_core_audio_types::AudioBuffer>(), (*list).mNumberBuffers as usize);
+            let ch: Vec<&[f32]> = bufs.iter().filter(|b| !b.mData.is_null()).map(|b| std::slice::from_raw_parts(b.mData as *const f32, b.mDataByteSize as usize / 4)).collect();
+            return match ch[..] { [] => None, [x] if bufs[0].mNumberChannels == 2 => Some(x.to_vec()), [x] => Some(x.iter().flat_map(|v| [*v; 2]).collect()), [l, r, ..] => Some(l.iter().zip(r).flat_map(|(a, b)| [*a, *b]).collect()) };
+        }
+        if COUNT[2].load(Relaxed) == 0 { note(&format!("list refused, code {got}, size {size}")); }
+    } else if COUNT[2].load(Relaxed) == 0 { note(&format!("size refused, code {ask}, size {size}")); }
+    // The same samples straight from the block: all of the left channel, then all of the right one.
+    let d = b.data_buffer()?; let n = d.data_length() / 4; let mut x = vec![0f32; n];
+    if n == 0 || d.copy_data_bytes(0, n * 4, NonNull::new(x.as_mut_ptr().cast())?) != 0 { return None; }
+    let (l, r) = x.split_at(n / 2); Some(l.iter().zip(r).flat_map(|(a, b)| [*a, *b]).collect())
 }
 
 /// Whether the user lets the app see the screen and hear the computer; both are one switch. `ask` makes macOS show its question.

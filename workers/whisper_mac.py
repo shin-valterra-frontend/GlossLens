@@ -19,7 +19,9 @@ class Mac:
         c, ps, raw = self.m._ctx, [], []
         for s in range(pw.whisper_full_n_segments(c)):
             for k in range(pw.whisper_full_n_tokens(c, s)):
-                b = pw.whisper_full_get_token_text(c, s, k); b = b if isinstance(b, bytes) else b.encode("utf-8", "surrogateescape")
+                # A piece may end inside a letter. The binding cannot turn that into text, but its complaint carries the bytes.
+                try: b = pw.whisper_full_get_token_text(c, s, k); b = b if isinstance(b, bytes) else b.encode()
+                except UnicodeDecodeError as e: b = e.object
                 if b.startswith((b"[_", b"<|")): continue
                 d = pw.whisper_full_get_token_data(c, s, k); ps.append(np.log(max(d.p, 1e-9))); raw.append((b, d.t0 / 100, d.t1 / 100))
         text = b"".join(r[0] for r in raw).decode("utf-8", "replace").strip()
