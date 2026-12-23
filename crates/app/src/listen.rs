@@ -87,13 +87,14 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Vec<f32>>, say: &Sender<Say>) -> std::
                 "vi" if !text.is_empty() => {
                     let end = at(); s2.log(format!("vi    {id} +{}ms{}", end.elapsed().as_millis(), s2.quote(&text)));
                     let c: Vec<String> = v["cues"].as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default();
+                    let ideas: Vec<String> = v["ideas"].as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default();
                     { let mut q = s2.cues.lock().unwrap();
-                      if v["same"].as_bool().unwrap_or(false) && !s2.mic.load(Relaxed) && !s2.told.swap(true, Relaxed) { q.push_back((id, "Tiếng gốc đã là tiếng Việt,\nnên app chỉ hiện chữ, không đọc lại.".into())); }
-                      if c.is_empty() { q.push_back((id, text.clone())); } else { q.extend(c.into_iter().map(|c| (id, c))); } }
+                      if v["same"].as_bool().unwrap_or(false) && !s2.mic.load(Relaxed) && !s2.told.swap(true, Relaxed) { q.push_back((id, "Tiếng gốc đã là tiếng Việt,\nnên app chỉ hiện chữ, không đọc lại.".into(), vec![])); }
+                      if c.is_empty() { q.push_back((id, text.clone(), ideas)); } else { q.extend(c.into_iter().map(|c| (id, c, ideas.clone()))); } }
                     s2.edit(|_| {});
                     // Speech that is already Vietnamese is shown but not read out again.
                     let lang = v["lang"].as_str().unwrap_or("vi").to_string(); // not "vi": an answer for the other person, always spoken
-                    if lang != "vi" || (s2.voice_on() && !v["same"].as_bool().unwrap_or(false)) { let who = v["spk"].as_u64().map(|n| (n as u32, v["gender"].as_str().map(|g| g == "male")));
+                    if lang != "vi" || (s2.voice_on() && !v["same"].as_bool().unwrap_or(false)) { let who = v["spk"].as_u64().map(|n| (n as u32, v["gender"].as_str().map(|g| g == "male"), v["sure"].as_bool().unwrap_or(false)));
                         let _ = say.send(Say { id, text, end, lang, who, asked: false }); }
                 }
                 "error" => { s2.log(format!("worker error: {text}")); s2.status(&text) }

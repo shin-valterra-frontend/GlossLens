@@ -49,6 +49,9 @@ fn tokens(t: &str) -> Vec<Tok<'_>> {
         out.push(Tok { at: i, end: i + core.len(), core, low: core.to_lowercase(), stop: !after.is_empty(), first: first || i > start }); first = after.contains(['.', '!', '?', ':', '…', '。']); }
     out
 }
+/// Numbers in words. A run of them counts when it has one of the second list: "hai nghìn việc", but not "một người" or "năm nay".
+const DIGITS: &[&str] = &["một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín", "mười", "mươi", "mốt", "tư", "lăm", "linh", "lẻ", "rưỡi"];
+const LARGE: &[&str] = &["mươi", "trăm", "nghìn", "ngàn", "triệu", "tỷ", "tỉ"];
 fn numeral(c: &str) -> bool { c.chars().any(|c| c.is_ascii_digit()) && c.chars().all(|c| c.is_ascii_digit() || ".,%$€£¥+-–".contains(c)) }
 fn upper(c: &str) -> bool { c.chars().next().is_some_and(char::is_uppercase) }
 
@@ -63,6 +66,15 @@ fn find(t: &str) -> Vec<(usize, usize, u8)> {
             out.push((k[i].at, k[j].end, NUMBER)); i = j + 1; continue;
         }
         if let Some(s) = SHARES.iter().find(|s| s.iter().enumerate().all(|(n, w)| low(i + n) == *w)) { out.push((k[i].at, k[i + s.len() - 1].end, NUMBER)); i += s.len(); continue; }
+        if DIGITS.contains(&low(i)) && !(low(i) == "năm" && i > 0 && LARGE.iter().all(|w| *w != low(i + 1))) {
+            let mut j = i; while !k[j].stop && (DIGITS.contains(&low(j + 1)) || LARGE.contains(&low(j + 1))) { j += 1; }
+            if j > i && (i..=j).any(|n| LARGE.contains(&low(n))) {
+                if !k[j].stop && UNITS.contains(&low(j + 1)) { j += 1; if !k[j].stop && PAIRS.contains(&(low(j), low(j + 1))) { j += 1; } else if PAIRS.iter().any(|p| p.0 == low(j)) && !["đô", "bảng", "yên", "trạm"].contains(&low(j)) { j -= 1; } }
+                out.push((k[i].at, k[j].end, NUMBER)); i = j + 1; continue;
+            }
+        }
+        // "I" in a sentence left in English, and the months and days: "tháng Sáu", "thứ Hai".
+        if k[i].core == "I" || (DIGITS.contains(&low(i)) && i > 0 && ["tháng", "thứ"].contains(&low(i - 1))) { i += 1; continue; }
         if upper(k[i].core) {
             let two = !k[i].stop && k.get(i + 1).is_some_and(|t| upper(t.core));
             let from = if !k[i].first { i } else if two && !STARTS.contains(&k[i].core) { i } else { i += 1; continue };
@@ -88,11 +100,22 @@ pub fn page(t: &str, ideas: &[(usize, usize)], what: [bool; 3]) -> Vec<(String, 
     for x in find(t) { let n = if x.2 == NAME { &mut names } else { &mut numbers }; if what[(x.2 == NAME) as usize] && *n < 5 { *n += 1; m.push(x); } }
     cut(t, m)
 }
-/// One clause of a subtitle: one or two phrases, numbers first, then names, then a refusal.
-pub fn clause(t: &str) -> Vec<(String, u8)> {
-    let mut m = find(t); m.sort_by_key(|x| (x.2 != NUMBER, x.0)); m.truncate(2);
-    if m.is_empty() { let k = tokens(t); if let Some(i) = (0..k.len()).find(|i| NOT.contains(&k[*i].low.as_str()) && !k[*i].stop && i + 1 < k.len()) {
-        let j = if !k[i + 1].stop && i + 2 < k.len() && t[k[i + 1].end..k[i + 2].at].trim().is_empty() && !t[k[i + 1].end..k[i + 2].at].contains('\n') { i + 2 } else { i + 1 }; m.push((k[i].at, k[j].end, IDEA)); } }
+/// Where a phrase stands in a text whose lines may be broken elsewhere.
+fn place(t: &str, phrase: &str) -> Option<(usize, usize)> {
+    let flat: String = t.chars().map(|c| if c == '\n' { ' ' } else { c }).collect(); let p = phrase.split_whitespace().collect::<Vec<_>>().join(" ");
+    flat.match_indices(&p).map(|(i, _)| (i, i + p.len())).find(|(a, b)| !p.is_empty() && !flat[..*a].ends_with(char::is_alphanumeric) && !flat[*b..].starts_with(char::is_alphanumeric))
+}
+/// One clause of a subtitle: one or two phrases, numbers first, then the main idea or else a refusal, then names. `ideas` are phrases from the translator.
+pub fn clause(t: &str, ideas: &[String], what: [bool; 3]) -> Vec<(String, u8)> {
+    let mut all: Vec<_> = find(t).into_iter().filter(|x| what[(x.2 == NAME) as usize]).collect();
+    if what[2] {
+        let mut idea = ideas.iter().find_map(|p| place(t, p));
+        if idea.is_none() { let k = tokens(t); if let Some(i) = (0..k.len()).find(|i| NOT.contains(&k[*i].low.as_str()) && !k[*i].stop && i + 1 < k.len()) {
+            let j = if !k[i + 1].stop && i + 2 < k.len() && t[k[i + 1].end..k[i + 2].at].trim().is_empty() && !t[k[i + 1].end..k[i + 2].at].contains('\n') { i + 2 } else { i + 1 }; idea = Some((k[i].at, k[j].end)); } }
+        all.extend(idea.map(|(a, b)| (a, b, IDEA)));
+    }
+    all.sort_by_key(|x| (match x.2 { NUMBER => 0, IDEA => 1, _ => 2 }, x.0));
+    let mut m: Vec<(usize, usize, u8)> = vec![]; for x in all { if m.len() < 2 && m.iter().all(|y| x.1 <= y.0 || x.0 >= y.1) { m.push(x); } }
     // Never most of the clause.
     if m.iter().map(|x| x.1 - x.0).sum::<usize>() * 10 > t.len() * 6 { m.truncate(1); if m.first().is_some_and(|x| (x.1 - x.0) * 10 > t.len() * 7) { m.clear(); } }
     cut(t, m)
@@ -118,8 +141,12 @@ mod tests {
     }
     #[test]
     fn a_clause_has_two_marks_at_most() {
-        assert_eq!(show(clause("ông Tim Cook đã bán 159 tàu cho Nhật Bản")), "ông [Tim Cook] đã bán #159 tàu# cho Nhật Bản"); assert_eq!(show(clause("tôi không muốn đi nữa")), "tôi ~không muốn đi~ nữa");
-        assert_eq!(show(clause("bạn có đi không?")), "bạn có đi không?"); assert_eq!(show(clause("Tim Cook")), "Tim Cook"); assert_eq!(show(clause("họ có tàu tốt,\nđược đóng rất lâu")), "họ có tàu tốt,\nđược đóng rất lâu");
+        let c = |t: &str, ideas: &[&str], what| show(clause(t, &ideas.iter().map(|s| s.to_string()).collect::<Vec<_>>(), what)); let all = [true; 3];
+        assert_eq!(c("ông Tim Cook đã bán 159 tàu cho Nhật Bản", &[], all), "ông [Tim Cook] đã bán #159 tàu# cho Nhật Bản"); assert_eq!(c("tôi không muốn đi nữa", &[], all), "tôi ~không muốn đi~ nữa");
+        assert_eq!(c("đúng vào đầu tháng Sáu, thứ Hai", &[], all), "đúng vào đầu tháng Sáu, thứ Hai"); assert_eq!(c("họ hát I will always", &[], all), "họ hát I will always");
+        assert_eq!(c("bạn có đi không?", &[], all), "bạn có đi không?"); assert_eq!(c("Tim Cook", &[], all), "Tim Cook"); assert_eq!(c("họ có tàu tốt,\nđược đóng rất lâu", &[], all), "họ có tàu tốt,\nđược đóng rất lâu");
+        let t = "chúng tôi quyết định xây dựng\nnhà máy riêng tại Nevada."; assert_eq!(c(t, &["xây dựng nhà máy"], all), "chúng tôi quyết định ~xây dựng\nnhà máy~ riêng tại [Nevada]."); assert_eq!(c(t, &["xây dựng nhà máy"], [true, true, false]), "chúng tôi quyết định xây dựng\nnhà máy riêng tại [Nevada]."); assert_eq!(c(t, &["dựng nh"], [false; 3]), t);
+        assert_eq!(c("và nó sẽ tạo ra khoảng hai nghìn việc làm.", &["tạo ra khoảng"], all), "và nó sẽ ~tạo ra khoảng~ #hai nghìn# việc làm."); assert_eq!(c("có giá hơn một nghìn đô mỗi giờ, năm nay một người mua", &[], all), "có giá hơn #một nghìn đô# mỗi giờ, năm nay một người mua");
     }
     /// The colours the owner chose, on the solid grounds and at every step between: 4.5:1, or an outline.
     #[test]

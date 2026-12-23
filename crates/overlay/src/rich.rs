@@ -116,12 +116,13 @@ impl Rich {
         let mut ink: [Vec<f32>; 3] = std::array::from_fn(|_| vec![]);
         for ((k, _), c) in sheets { let big = c.finish(); let (f, wide) = (FINE as usize, size.0 as usize); let v: Vec<f32> = (0..n).map(|i| { let (x, y) = (i % w as usize * f, i / w as usize * f); (0..f * f).map(|k| big[(y + k / f) * wide + x + k % f]).sum::<f32>() / (f * f) as f32 }).collect(); let t = &mut ink[k as usize]; if t.is_empty() { *t = v; } else { for (a, b) in t.iter_mut().zip(v) { *a = a.max(b); } } }
         for t in &mut ink { for v in t.iter_mut() { *v /= 255.0; } }
-        for (_, k, a, b, y) in &runs { let c = p.pen[*k as usize - 1]; if c[3] > 0.0 { let mid = y + step / 2.0; let (y0, y1) = ((mid + 0.03 * px).round() as u32, (mid + 0.56 * px).round() as u32);
-            for v in y0..y1.min(h) { for u in (*a as u32).saturating_sub(1)..(*b as u32 + 2).min(w) { lay(&mut out, (v * w + u) as usize, [c[0], c[1], c[2]], c[3]); } } } }
         let soft = |v: &Vec<f32>, s: f32| { let mut b = v.clone(); blur(&mut b, w as usize, h as usize, s); b };
         for (k, t) in ink.iter().enumerate() { if t.is_empty() { continue; } let halo = if k == 0 { p.halo } else { p.mark_halo[k - 1] };
             if halo > 0.0 { let b = soft(t, (px * 0.085).max(0.8)); for i in 0..n { lay(&mut out, i, p.rim, b[i] * halo); } }
             if k > 0 && p.glow > 0.0 { let (a, b) = (soft(t, px * 0.13), soft(t, px * 0.30)); let c = p.marks[k - 1][0]; for i in 0..n { lay(&mut out, i, c, (a[i] * 0.55 + b[i] * 0.75) * p.glow); } } }
+        // The pen goes over the outlines, which would wash it out.
+        for (_, k, a, b, y) in &runs { let c = p.pen[*k as usize - 1]; if c[3] > 0.0 { let mid = y + step / 2.0; let (y0, y1) = ((mid + 0.03 * px).round() as u32, (mid + 0.56 * px).round() as u32);
+            for v in y0..y1.min(h) { for u in (*a as u32).saturating_sub(1)..(*b as u32 + 2).min(w) { lay(&mut out, (v * w + u) as usize, [c[0], c[1], c[2]], c[3]); } } } }
         for i in 0..n { if let Some(a) = ink[0].get(i) { lay(&mut out, i, p.ink, *a); } }
         for (k, t) in ink.iter().enumerate().skip(1).filter(|t| !t.1.is_empty()) { let [a, b] = p.marks[k - 1];
             if a == b { for i in 0..n { lay(&mut out, i, a, t[i]); } continue; }

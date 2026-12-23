@@ -1,6 +1,6 @@
 """Makes docs/demo.gif and the feature pictures of the README. The glass, buttons and subtitles are drawn by the app itself over
 drawn scenery; nothing from a real screen or a real video is used.   make_demo.py WORK_DIR [vi|en]   vi also makes the short hero film,
-the before and after pictures and the picture for links that people share   (needs a built target/release/glosslens.exe and ffmpeg)"""
+and the before and after pictures; docs/og.png is made by hand   (needs a built target/release/glosslens.exe and ffmpeg)"""
 import json, math, os, random, shutil, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -91,9 +91,6 @@ if not EN_:
         im.resize((1000, 562), Image.LANCZOS).save(f"{H_}/{i:04}.png")
     film(H_, f"{D}/hero.gif"); flat = lambda im, name, wh=(1200, 675): im.resize(wh, Image.LANCZOS).quantize(256, dither=Image.Dither.FLOYDSTEINBERG).save(f"{D}/{name}.png", optimize=True)
     say = lambda im: pill(im, "EN", EN, 420, 196, 1, blue, clock=1.3); flat(say(BG[0].copy()), "nghe-truoc"); flat(say(paste(BG[0], a[0])), "nghe-sau")
-    og = shade(paste(BG[0], a[0]), 250, 210); q = ImageDraw.Draw(og); q.text((800 * K, 205 * K), "GlossLens", font=F("play", 104), fill=(255, 255, 255), anchor="mm")
-    q.text((800 * K, 310 * K), "Live Vietnamese subtitles and voice for anything your PC plays", font=F("text", 33), fill=(235, 240, 248), anchor="mm"); q.text((800 * K, 362 * K), "Runs on your own computer. Free and open source.", font=F("text", 26), fill=(200, 214, 232), anchor="mm")
-    og.crop((0, 60 * K, 1600 * K, 900 * K)).resize((1200, 630), Image.LANCZOS).save(f"{D}/og.png", optimize=True)
 s = Image.new("RGB", (1500, 282 * 4))
 for j in range(12): s.paste(frames[int((j + .6) * len(frames) / 12)].resize((500, 281)), (j % 3 * 500, j // 3 * 282))
 s.save(f"{O}/sheet.png")

@@ -3,8 +3,9 @@
   ready                                     models are loaded
   partial {id, text}                        words so far, still changing
   final   {id, text, lang, end}             clause closed; `end` is the stream sample where speech stopped
-  vi      {id, text, end, ms, lang, spk, gender}    translation of a final; lang is not "vi" when answering through the microphone.
-                                            spk numbers the person who said it, gender is "male", "female" or null
+  vi      {id, text, end, ms, lang, spk, gender}    translation of a final; lang is not "vi" when answering through the microphone;
+                                            ideas are phrases in it that matter.
+                                            spk numbers the person who said it, gender is "male", "female" or null, sure when it is certain
 A final is one clause: a sentence is cut at its commas while it is still being spoken, and where another person takes over.
   error   {text}
 Runs as its own process so that a crash here never takes the app down; the app restarts it.
@@ -32,10 +33,11 @@ HANG_SILENCE = 0.75     # quiet that closes one that sounds unfinished, so that 
 MAX_LEN = 9.0           # speech with no mark at all is cut at a comma, or at its quietest moment
 PARTIAL_EVERY = 0.25
 DUMP = os.environ.get("KD_DUMP")      # tests: a file for the sound as it came in, and every cut in the log
-NEW_PEOPLE = 30.0       # after this much quiet the speakers are counted anew
+NEW_PEOPLE = 90.0       # after this much quiet the speakers are counted anew
 GGML = os.environ.get("KD_GGML", os.path.join(ROOT, "models", "ggml-large-v3-turbo-q5_0.bin"))      # the same model, for the Mac
 SYS = ("Bạn là phiên dịch viên phụ đề. Dịch lời nói người dùng đưa sang tiếng Việt tự nhiên, ngắn gọn, đúng nghĩa. Giữ nguyên tên riêng, mã lệnh và tên sản phẩm. Chỉ trả về bản dịch, không giải thích."
        " Người nói vẫn đang nói: đầu vào có thể là một vế câu. Chỉ dịch đúng vế đó để nối tiếp vế trước, không tự thêm ý, không lặp lại.")
+MARK = " Đặt ** ở hai đầu cụm từ mang ý chính của vế, dài 2 đến 5 từ, ngay tại chỗ trong bản dịch. Vế không có ý nào đáng nhấn thì không đánh dấu."      # only for the big translator
 REPLY = ("Bạn là phiên dịch viên. Dịch câu tiếng Việt người dùng đưa sang {} tự nhiên, lịch sự, đúng nghĩa. "
          "Giữ nguyên tên riêng, mã lệnh và tên sản phẩm. Chỉ trả về bản dịch, không giải thích, không phiên âm.")
 def settings():
@@ -57,28 +59,32 @@ def reader():
 
 class People:
     """Tells who is speaking. Runs beside recognition, so it never delays it; without its model everybody has the same voice."""
-    def __init__(self): self.d, self.round, self.last = None, 0, 0
+    def __init__(self): self.d = self.p = None
     def load(self):
-        try: from diar import Diarizer; self.d = Diarizer(os.path.join(ROOT, "models", "diar"))
+        try: import diar; self.d = diar.Diarizer(os.path.join(ROOT, "models", "diar")); self.p = diar.People(self.d)
         except Exception as e: print("speakers:", e, file=sys.stderr)
     def run(self):
-        quiet = 0
+        quiet = 0; told = False
         while (x := heard.get()) is not None:
             xs = [x]
             while not heard.empty() and len(xs) < 40:
                 if (x := heard.get()) is None: return
                 xs.append(x)
-            if heard.qsize() * F > 5 * SR: print("speakers: this computer is too slow, switched off", file=sys.stderr); self.d = None; return
+            late = heard.qsize() * F / SR
+            if late > 10 and not told: told = True; print("speakers: behind, a stretch is left out", file=sys.stderr, flush=True)      # the computer is busy; it goes on afterwards
             x = np.concatenate(xs); quiet = quiet + len(x) if np.abs(x).max() < 1e-3 else 0
-            self.d.push(x)
-            if quiet > NEW_PEOPLE * SR and self.d.act[1].max(initial=0) > 0.5: self.d.forget(); self.round += 1
+            self.d.push(x, late)
+            if quiet > NEW_PEOPLE * SR and self.p.all: self.p.anew()
     def turns(self, a, b):
         d = self.d; return d.turns(a, b, 0.6) if d else []
     def who(self, a, b):
-        """Number of the person and their gender. When it is not clear, the one who spoke last."""
+        """Number of the person, their gender, and whether that is certain."""
         d = self.d
-        if not d: return 0, None
-        s = d.who(a, b); s = self.last % 8 if s is None else s; self.last = self.round * 8 + s; return self.last, d.gender(s)[0]
+        if not d: return 0, None, False
+        for _ in range(10):         # most of the clause has to be looked at; on a busy computer that can take a moment
+            if d.next * 1280 >= a + 0.7 * (b - a): break
+            time.sleep(0.05)
+        return self.p.who(a, b)
 people = People()
 
 jobs, warm = queue.Queue(), threading.Event()
@@ -92,19 +98,21 @@ def translator():
     except Exception as e: emit("error", text=f"Chưa mở được model dịch: {e}")
     warm.set()
     while (j := jobs.get()) is not None:
-        i, text, lang, start, end, going_on = j; t0 = time.time(); live = settings(); to = "vi"
+        i, text, lang, start, end, going_on = j; t0 = time.time(); live = settings(); to = "vi"; ideas = []
         if lang != "vi": foreign = lang if lang in NAMES else foreign
         elif live.get("mic"): to = live.get("reply", "auto"); to = foreign if to == "auto" else to
         else: emit("vi", id=i, text=text, cues=cues(text), end=end, ms=0, same=True); continue
         try:
-            if to == "vi": vi = join(mt.ask(MT, SYS, text, past, terms=mt.terms_in(text)), text, going_on)
+            if to == "vi":
+                mark = live.get("ideas", True) and "index" not in MT; old = past if mark else [(a, b.replace("**", "")) for a, b in past]      # it goes on the way it began
+                marked = mt.ask(MT, SYS + (MARK if mark else ""), text, old, terms=mt.terms_in(text)); clean, at = mt.ideas(marked); vi = join(clean, text, going_on); ideas = [clean[a:b] for a, b in at]
             else: vi = mt.ask(MT, REPLY.format(NAMES[to]), text, to=to)
         except Exception as e: emit("error", text=f"Không dịch được: {e}"); continue
         ms = round((time.time() - t0) * 1000)
-        if to == "vi": past.append((text, vi)); del past[:-3]
-        took.append(ms); spk, gender = people.who(start, end)
+        if to == "vi": past.append((text, marked)); del past[:-3]
+        took.append(ms); spk, gender, sure = people.who(start, end)
         if len(took) == 12 and sorted(took)[6] > 900 and MT == mt.BIG: mt.too_slow()      # the next start takes the small one
-        emit("vi", id=i, text=vi, cues=cues(vi) if vi else [], end=end, ms=ms, lang=to, spk=spk, gender=gender)
+        emit("vi", id=i, text=vi, cues=cues(vi) if vi else [], end=end, ms=ms, lang=to, ideas=ideas, spk=spk, gender=gender, sure=sure)
 
 GHOST = {"you", "thank you", "thanks for watching", "thank you for watching", "bye", "ご視聴ありがとうございました", "谢谢观看", "시청해주셔서 감사합니다"}
 def muted(x):
@@ -113,6 +121,7 @@ def muted(x):
 def is_ghost(text, no_speech):
     """Whisper invents these over music and noise. Real ones are kept when it is sure that someone spoke."""
     t = text.lower().strip(" .!?。！,")
+    if not any(c.isalnum() for c in t): return True
     return t == "you" or (t in GHOST and no_speech > 0.1)
 
 def main():

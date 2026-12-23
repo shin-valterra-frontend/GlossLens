@@ -15,7 +15,7 @@ App máy tính dịch tiếng nước ngoài sang tiếng Việt ngay lúc nghe:
 | Micro | xong, chưa thử micro USB thật | viết rồi, chưa thử |
 | Nhận dạng tiếng nói | faster-whisper large-v3-turbo | whisper.cpp, cùng model. Ra đúng chữ Anh, Nhật khi thử riêng; chưa đo tốc độ trên M1 thật |
 | Dịch | Gemma 4 12B, máy yếu dùng Index-Translate 2B | Gemma 4 E4B, chưa chạy thật trên Mac (máy ảo chỉ có 7 GB) |
-| Giọng đọc | VieNeu, 12 giọng, mỗi người nói một giọng | chạy được, tiếng đầu tiên sau khoảng 0,3 giây trên máy ảo |
+| Giọng đọc | VieNeu, 12 giọng, mỗi người khóa một giọng đúng nam nữ | chạy được, tiếng đầu tiên sau khoảng 0,3 giây trên máy ảo |
 | Hạ tiếng gốc khi đọc | xong, tự động hoặc xoay núm | **chưa có**, bảng tùy chọn ghi rõ điều này |
 | Đang đọc (dịch chữ dưới kính) | xong giao diện đã duyệt, chạy với trang tiếng Anh; bản mới mới thử trên trang vẽ sẵn, chưa cuộn trang thật | chưa có |
 | Lệnh cài | `install.cmd` | `install.sh`, chạy trọn 6 bước trên máy ảo với model dịch nhỏ |
@@ -53,16 +53,14 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 
 **Việc còn lại, đã rõ cách làm**
 - Ngôn ngữ giao diện (`crates/app/src/i18n.rs`) là bản dịch máy, nên nhờ người bản ngữ xem trước khi quảng bá ở nước ngoài.
-- `bin/glosslens.exe` chưa có giao diện mới: chạy `bash tools/build_public.sh` khi gộp vào `main`.
 - Đang đọc trên Mac: dùng Vision của Apple để nhận chữ (`crates/lens/src/mac.rs` còn trống). Bộ nhận chữ của Windows chỉ có tiếng Anh trên máy phát triển.
 - Hạ tiếng gốc trên Mac, xem phần process tap ở trên.
 - Sau khi chạy ổn trên MacBook thật, làm bản dựng sẵn cho Mac: chép `GlossLens-mac.zip` từ nhánh kết quả vào `bin/`, rồi README mới công bố lệnh cài cho Mac.
 - Trang giới thiệu đã viết lại theo skill `github-trinh-bay-ma-nguon`. Việc còn thiếu nằm ở [CHECKLIST-RELEASE.md](CHECKLIST-RELEASE.md) và [CHECKLIST-MEDIA.md](CHECKLIST-MEDIA.md): vài ô chủ repo điền trên GitHub, phim 60 giây, các số chưa đo.
-- Chữ "I" trong câu tiếng Anh bị nhấn màu như tên riêng (`crates/app/src/emph.rs`).
 - `install.ps1` đã đổi theo các model mới nhưng chưa thử lại trên một máy sạch.
 
 **Chưa đo được bao giờ**
-- Podcast người thật (các bài thử đa giọng dùng giọng máy, ngưỡng nam nữ là 165 Hz); độ chính xác tiếng Nhật, Trung, Hàn; micro USB thật; video DRM; nhiều màn hình; màn hình cảm ứng; máy Windows thứ hai.
+- Podcast thật dài (khóa giọng mới thử với bản ghi LibriSpeech ghép lại và VoxConverse; ở VoxConverse, tới 16 người chen nhau, 3,7% vế lạc sang giọng khác); độ trễ với giọng người thật; độ chính xác tiếng Nhật, Trung, Hàn; micro USB thật; video DRM; nhiều màn hình; màn hình cảm ứng; máy Windows thứ hai.
 
 ## Đã chốt, đừng làm lại
 
@@ -71,7 +69,7 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 - Tên GlossLens, giấy phép MIT, repo công khai. Commit dùng địa chỉ noreply của GitHub, không đưa email hay tên thật vào repo.
 - Giao diện: bảng "bàn chỉnh âm" ba núm trên nhiều lớp kính, mọi nút là chữ nhật bo tròn, không dùng viên thuốc. Thiết kế mới phải đưa mẫu bấm được để duyệt trước khi sửa app.
 - Đang nghe và Đang đọc dùng chung một kiểu nền kính, cùng núm: -100 tối đặc, 0 kính trong, +100 sáng đặc, giá trị trong `[veil]` của `glass.tokens.toml`. Ở hai đầu, nền che kín phía sau, kể cả ảnh trong bài.
-- Từ quan trọng: chữ đậm và đổi màu, không tô bút dạ.
+- Từ quan trọng: đậm và đổi màu là mặc định ở cả hai chế độ. Đang nghe có 7 kiểu, Đang đọc có 9, chọn riêng.
 - Phông thẳng, cứng cáp: Be Vietnam Pro mặc định, Montserrat, Barlow. Ba phông cũ xếp sau.
 - Giọng: chỉ thêm, không bỏ. Adam, Đức Trí, Mỹ Duyên, Trúc Ly phải còn. Kim Thanh đã bị loại.
 - Dịch và đọc theo từng vế, mỗi người nói một giọng, tự chọn model theo phần cứng.

@@ -10,8 +10,8 @@ elif langs:
 elif reading:
     shots += [dict(name=f"e{i}_{t}", tone=t, emphasis=i, ideas=True) for i in range(9) for t in (0, -100)] + [dict(name=f"e0_{t}", tone=t, emphasis=0) for t in (-30, -60, 30, 100)] + [dict(name="e8_100", tone=100, emphasis=8), dict(name="both", tone=0, emphasis=0, view=1), dict(name="original", view=2), dict(name="bare", view=0, tone=0, bare=True), dict(name="bare_dark", tone=-100)]
 else:
-    T = ["ông Tim Cook đã bán 159 tàu cho Nhật Bản,\nnhiều tàu tốt được đóng với chi phí rất lớn.", "nhưng tôi không muốn đi nữa"]
-    shots += [dict(name=f"s{k}_{t}", tone=t, on=True, w=900, h=102, text=x) for k, x in enumerate(T) for t in (0, -100, 100, -40, 40)] + [dict(name="bare", tone=0, bare=True), dict(name="bare_light", tone=100)]
+    T = ["ông Tim Cook đã bán 159 tàu cho Nhật Bản,\nnhiều tàu tốt được đóng với chi phí rất lớn.", "nhưng tôi không muốn đi nữa", "Năm ngoái họ quyết định xây nhà máy\ncho 2.000 người ở Nevada."]
+    shots += [dict(name=f"s{k}_{t}", tone=t, on=True, w=900, h=102, text=x) for k, x in enumerate(T) for t in (0, -100, 100, -40, 40)] + [dict(name=f"m{i}_{t}", tone=t, on=True, strip=True, emphasis=i, text=T[2], idea="quyết định xây nhà máy") for i in range(7) for t in (0, 100)] + [dict(strip=False), dict(name="bare", tone=0, bare=True), dict(name="bare_light", tone=100)]
 steps = [json.dumps(x, ensure_ascii=False) for x in wait] + [json.dumps(x, ensure_ascii=False) for q in shots for x in ((dict({k: v for k, v in q.items() if k != "name"}), q) if "name" in q else (q,))]
 open(f"{O}/steps.txt", "w", encoding="utf-8").write("\n".join(steps)); keep = open(P, encoding="utf-8").read() if os.path.exists(P) else ""
 open(P, "w", encoding="utf-8").write('voice = "Adam"\nlens = [760.0, 620.0]\n'); open(f"{O}/mouse.txt", "w").write(os.environ.get("AT", "-8700 905") + " 0")

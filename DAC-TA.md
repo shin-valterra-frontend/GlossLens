@@ -242,8 +242,8 @@ Các điểm còn lại chưa xác minh:
 
 **Đang nghe.**
 - Dịch từng vế: `workers/clause.py` quyết định chỗ cắt (dấu câu, dấu phẩy, từ nối), khi vế đó đã được nghe giống nhau hai lần hoặc người nói đã đi tiếp ba từ. Vế đã đọc thì không sửa lại. Điều này thay quy tắc "chỉ dịch khi câu gốc đã chốt" ở mục 4.
-- Người nói: `workers/diar.py` chạy Nemotron 3 Diarization trên CPU, tối đa 8 người, tự đếm lại sau 30 giây im lặng. Giới tính đoán theo cao độ giọng, ranh giới 165 Hz.
-- Gán giọng: `tts::Cast`. Mỗi người giữ một giọng đúng giới tính, giọng đang chọn dành cho người đầu tiên hợp giới tính. Tắt bằng ô "Tự khớp" ở trang Giọng đọc.
+- Người nói: `workers/diar.py` chạy Nemotron 3 Diarization trên CPU, tối đa 8 người, tự đếm lại sau 90 giây im lặng. Máy bận thì nó gộp bước để theo kịp, trễ quá 10 giây thì bỏ một đoạn, không bao giờ tự tắt. Lớp `People` chấm từng vế là nam hay nữ (cao độ và 13 hệ số âm sắc), cộng dồn theo người, và tách ra khi model gộp một nam một nữ vào một số.
+- Khóa giọng: `tts::Cast`. Mỗi người giữ một giọng cho cả buổi, hai người thì hai giọng. Chỉ đổi khi đã chắc chắn giọng đó sai nam nữ; hết giọng thì dùng lại giọng của người im lâu nhất. Đo bằng `m0/speech/voice_lock_test.py`. Mỗi người giữ một giọng đúng giới tính, giọng đang chọn dành cho người đầu tiên hợp giới tính. Tắt bằng ô "Tự khớp" ở trang Giọng đọc.
 - Chọn model: `tier()` trong `workers/mt.py`. Từ 11 GB bộ nhớ card dùng Gemma 4 12B, dưới mức đó dùng Index-Translate 2B; dưới 5 GB dùng thêm Whisper small. Nếu bản lớn dịch chậm hơn 0,9 giây mỗi vế thì lần mở sau tự xuống bản nhỏ.
 - Bắt kịp: giọng tăng tốc từ lúc trễ 1,5 giây, giọng đọc chậm được tăng trước, trần vẫn 1,25 lần. Các vế đang chờ của cùng một người được đọc liền.
 
@@ -265,7 +265,7 @@ Các điểm còn lại chưa xác minh:
 - Phía tối hay sáng theo quy tắc đổi màu ±15 đang có (`light_at`). Màu nền giữ theo `[veil]` (`#0C181D` và `#F6F7F4`), gần trùng cặp `#0E1116` và `#FAF8F5` chủ dự án nêu.
 - Độ đậm 700 đến 800. Phông không có độ đậm đó thì dùng mức đậm nhất cộng viền nét 0,35 đến 0,5 px cùng màu, không kéo giãn chữ.
 - Viền bóng ngược sáng quanh chữ là bắt buộc ở kính trong. Với từ nhấn, viền phải giữ lâu hơn chữ thường, tới khoảng ±95 thay vì ±55: tính trên trang trắng sau nền tối, `#60A5FA` chỉ đạt 4,5:1 khi nền che 85%; trên trang đen sau nền sáng, `#1D4ED8` cần 86% và `#B45309` cần gần như đặc hẳn (4,7:1 ở +100).
-- Đang nghe: tối đa 1 đến 2 cụm mỗi vế (tên riêng, số liệu, từ phủ định hoặc chốt ý), không nhấn cả vế.
+- Đang nghe: tối đa 1 đến 2 cụm mỗi vế (tên riêng, số liệu, từ phủ định hoặc chốt ý), không nhấn cả vế. Nút **Nhấn từ** trên thanh nút mở dải 7 kiểu (không có Theo chuột và Dải ý chính) cùng Số, Tên, Ý; lựa chọn riêng với Đang đọc. Ý chính do Gemma 12B đánh dấu ngay khi dịch, thêm khoảng 0,05 giây mỗi vế (trung vị 284 lên 330 ms, 20 vế, một lần chạy); model nhỏ thì chỉ nhấn từ phủ định. Số viết bằng chữ cũng được nhấn.
 - Đang đọc: chỉ số liệu, tên riêng, định nghĩa chính. Có nút bật tắt.
 - Đánh dấu để tra lại sau này, nếu cần, là tính năng ghi chú riêng, không thuộc kiểu nhấn này.
 - (sửa 23/12/2026, 15:54) Đang đọc có dải nút dưới kính để đổi nhanh cách trình bày, theo yêu cầu của chủ dự án; hình dáng theo mẫu 5. Đậm và đổi màu là mặc định, lựa chọn được nhớ.
