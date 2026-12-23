@@ -62,21 +62,9 @@ Lệnh này tải khoảng 14 GB (Python, thư viện, model nghe, model dịch,
 
 **Máy cần:** Windows 11, card NVIDIA có khoảng 12 GB bộ nhớ trở lên với driver mới, 22 GB ổ đĩa trống lúc cài.
 
-### Mac chip Apple (bản thử)
-
-Mở Terminal ở nơi bạn muốn đặt app rồi chạy:
-
-```bash
-git clone https://github.com/shin-valterra-frontend/GlossLens.git && bash GlossLens/install.sh
-```
-
-Lệnh này tải khoảng 9 GB vào đúng thư mục vừa clone. Lần đầu mở, macOS hỏi quyền **Ghi màn hình**: bật cho GlossLens rồi mở lại app.
-
-**Máy cần:** Mac chip M1 trở lên, 16 GB bộ nhớ, macOS 14 trở lên, 14 GB ổ đĩa trống lúc cài. Bản này mới chạy trên máy Mac ảo, chưa đo tốc độ trên máy thật.
+**Mac chip Apple:** bản cho Mac đang được thử, sẽ có lệnh cài riêng.
 
 ## Dùng
-
-Trên Mac, `Alt` là phím `Option`.
 
 | Việc | Cách làm |
 |---|---|
@@ -100,13 +88,13 @@ Trên Mac, `Alt` là phím `Option`.
 
 **Dịch từ tiếng nào?** Đến nay chủ yếu được thử với tiếng Anh. Tiếng Nhật, Trung, Hàn chạy được nhưng chưa đo độ chính xác.
 
-**Sao chụp màn hình không thấy phụ đề?** Khung kính phải đọc hình phía sau nó, nên trên Windows app tự ẩn khỏi ảnh chụp và chia sẻ màn hình. Trên Mac thì vẫn thấy.
+**Sao chụp màn hình không thấy phụ đề?** Khung kính phải đọc hình phía sau nó, nên app tự ẩn khỏi ảnh chụp và chia sẻ màn hình.
 
 **Gỡ thế nào?** Xóa thư mục `GlossLens` và lối tắt trên màn hình. Ngoài thư mục đó chỉ còn một cặp khóa nhỏ Ollama tạo trong `.ollama` ở thư mục người dùng.
 
 ## Giới hạn đã biết
 
-- Bản Mac chưa hạ được tiếng gốc khi giọng Việt đọc, và dùng model dịch nhỏ hơn (Gemma 4 E4B).
+- Mới có bản Windows. Bản cho Mac chip Apple đang được thử.
 - Để đọc bản dịch ngược sang tiếng Nhật, Trung, Hàn cần cài thêm giọng của Windows.
 - Video có bản quyền được bảo vệ (DRM) và nhiều màn hình chưa được thử.
 
@@ -153,8 +141,4 @@ git clone https://github.com/shin-valterra-frontend/GlossLens.git; .\GlossLens\i
 
 Setup downloads about 14 GB into the cloned folder and leaves any Python or Ollama you already have alone.
 
-Macs with an Apple chip (early version: 16 GB of memory, macOS 14 or later, no ducking yet, speed not measured on a real Mac):
-
-```bash
-git clone https://github.com/shin-valterra-frontend/GlossLens.git && bash GlossLens/install.sh
-```
+A version for Macs with an Apple chip is being tested.
