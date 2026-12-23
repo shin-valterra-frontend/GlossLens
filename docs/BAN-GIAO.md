@@ -52,7 +52,7 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 ## Chưa chốt
 
 **Chờ chủ dự án trả lời**
-1. Duyệt mẫu Đang đọc lần 4, mã nguồn ở [docs/mau/dang-doc-mau-4.html](mau/dang-doc-mau-4.html). Khung như khung phụ đề, thanh nền -100 tới +100, bỏ khung xanh, bản dịch thay đúng chỗ chữ gốc. Nút "Nhấn từ" trên đầu kính mở bảng chọn 7 kiểu nhấn và chọn nhấn những gì. Màu chữ chọn theo nền thật dưới chữ. App chưa đổi theo mẫu này.
+1. Duyệt mẫu Đang đọc lần 5, mã nguồn ở [docs/mau/dang-doc-mau-5.html](mau/dang-doc-mau-5.html). Khung như khung phụ đề, thanh nền -100 tới +100, bỏ khung xanh, bản dịch thay đúng chỗ chữ gốc. Nút "Nhấn từ" trên đầu kính bật tắt dải nút dưới kính: 9 kiểu trình bày, bấm là đổi ngay, và ba nút chọn nhấn những gì. Màu chữ chọn theo nền thật dưới chữ. App chưa đổi theo mẫu này.
 
 **Việc còn lại, đã rõ cách làm**
 - Nhấn từ quan trọng bằng chữ đậm và đổi màu ở cả hai chế độ. Bảng màu, giới hạn số từ và viền bóng ở cuối [DAC-TA.md](../DAC-TA.md).
