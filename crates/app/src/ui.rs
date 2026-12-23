@@ -123,7 +123,7 @@ impl Ui {
             let (x, y) = (self.on_screen(CX + (cw - PW) / 2.0, PW), if self.below() { CY + ch + 14.0 } else { CY - 86.0 - PH });
             v.push(Node { key: 20, rect: [x, y, PW, PH], skin: Skin::Flat([22.0, 23.0, 28.0, 1.0], 1.0), radius: 26.0, opacity: 0.97, act: Some(Act::Drag), ..base.clone() });
             let plain = |key, x, y, w, h, t: &str, px, font, a| Node { key, rect: [x, y, w, h], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], a), label: t.into(), px, opacity: 0.0, font, ..base.clone() };
-            v.push(plain(21, x, y + 6.0, PW, 38.0, "GlossLens", 25.0, Font::Playfair, 1.0));
+            v.push(plain(21, x, y + 6.0, PW, 38.0, "GlossLens", 23.0, Font::Montserrat, 1.0));
             let mut row = |key: u16, dy: f32, title: &str, h: f32, w: f32, cells: Vec<(String, Font, Act, bool, usize, Kind, f32)>| {
                 v.push(plain(key, x + 12.0, y + dy, PW - 24.0, 18.0, title, 13.0, Font::Segoe, 0.72));
                 let n = cells.len() as f32; let gap = 10.0; let mut cx = x + (PW - n * w - (n - 1.0) * gap) / 2.0;
@@ -132,7 +132,7 @@ impl Ui {
                 }
             };
             row(30, 46.0, "Kiểu nút", 38.0, 92.0, self.t.look.iter().enumerate().map(|(i, l)| (l.name.clone(), font, Act::Look(l.key.clone()), i == look, i, Kind::Primary, 13.0)).collect());
-            row(40, 120.0, "Phông chữ", 48.0, 196.0, Font::ALL.iter().map(|f| ("Phụ đề Việt".into(), *f, Act::Font(*f), *f == font, look, Kind::Neutral, 22.0)).collect());
+            row(40, 120.0, &format!("Phông chữ: {}", font.name()), 48.0, 92.0, Font::ALL.iter().map(|f| ("Phụ đề".into(), *f, Act::Font(*f), *f == font, look, Kind::Neutral, 19.0)).collect());
             let busy = self.s.sampling.load(Relaxed);
             row(50, 204.0, "Giọng đọc: bấm ▶ để nghe thử và chọn", 36.0, 112.0, self.s.cfg.tts_voice.voices.iter().map(|o| (if busy && o.name == p.voice { "♪ Đang đọc".into() } else { format!("▶ {}", o.name) }, font, Act::Voice(o.name.clone()), o.name == p.voice, look, Kind::Neutral, 14.0)).collect());
             row(60, 276.0, "Khi nói tiếng Việt vào micro, dịch sang", 36.0, 112.0, REPLY.iter().map(|r| (r.1.into(), font, Act::Reply(r.0), r.0 == p.reply, look, Kind::Neutral, 14.0)).collect());

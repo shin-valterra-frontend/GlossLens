@@ -3,22 +3,21 @@ use super::Font;
 use windows::core::{w, PCWSTR};
 use windows::Win32::{Foundation::*, Graphics::Gdi::*};
 
-/// Name, italic, and how much larger it is set. Cormorant is drawn small on its body.
-fn face(f: Font) -> (PCWSTR, u32, f32) { match f {
-    Font::Segoe => (w!("Segoe UI Semibold"), 0, 1.0), Font::Playfair => (w!("Playfair Display"), 1, 1.0), Font::Cormorant => (w!("Cormorant Garamond"), 1, 1.22) } }
+/// Name and italic.
+fn face(f: Font) -> (PCWSTR, u32) { match f {
+    Font::Segoe => (w!("Segoe UI Semibold"), 0), Font::Playfair => (w!("Playfair Display"), 1), Font::Cormorant => (w!("Cormorant Garamond"), 1),
+    Font::BeVietnam => (w!("Be Vietnam Pro SemiBold"), 0), Font::Montserrat => (w!("Montserrat SemiBold"), 0), Font::Barlow => (w!("Barlow SemiBold"), 0) } }
 
-/// Makes the shipped fonts available to this process only. Returns how many faces were loaded.
+/// Makes the shipped fonts available to this process only. Returns how many files were loaded.
 pub fn load_fonts(dir: &std::path::Path) -> i32 {
-    ["PlayfairDisplay-Italic.ttf", "CormorantGaramond-Italic.ttf"].iter().map(|f| unsafe {
-        AddFontResourceExW(&windows::core::HSTRING::from(dir.join(f).as_os_str()), FR_PRIVATE, None) }).sum()
+    Font::ALL.iter().filter_map(|f| f.file()).map(|f| unsafe { (AddFontResourceExW(&windows::core::HSTRING::from(dir.join(f).as_os_str()), FR_PRIVATE, None) > 0) as i32 }).sum()
 }
 
 pub struct Canvas { dc: HDC, bmp: HBITMAP, old: HGDIOBJ, of: HGDIOBJ, cur: HFONT, bits: *mut std::ffi::c_void, w: u32, h: u32, font: Font, weight: i32 }
-fn make(font: Font, px: f32, weight: i32) -> HFONT { let (face, italic, _) = face(font);
+fn make(font: Font, px: f32, weight: i32) -> HFONT { let (face, italic) = face(font);
     unsafe { CreateFontW(-(px.round() as i32), 0, 0, 0, weight, italic, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, face) } }
 
 impl Canvas {
-    pub fn grow(font: Font) -> f32 { face(font).2 }
     pub fn new(font: Font, px: f32, weight: i32, w: u32, h: u32) -> Self { unsafe {
         let dc = CreateCompatibleDC(None); let mut bits = std::ptr::null_mut();
         let bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: w as i32, biHeight: -(h as i32), biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
@@ -40,3 +39,15 @@ impl Canvas {
 impl Drop for Canvas { fn drop(&mut self) { unsafe {
     SelectObject(self.dc, self.of); SelectObject(self.dc, self.old); let _ = (DeleteObject(self.cur.into()), DeleteObject(self.bmp.into()), DeleteDC(self.dc));
 } } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// GDI quietly takes another font when it does not find the one asked for.
+    #[test]
+    fn every_font_is_really_used() {
+        super::super::load_fonts(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts")));
+        for f in Font::ALL { let c = Canvas::new(f, 26.0, 600, 40, 40); let mut b = [0u16; 64]; let n = unsafe { GetTextFaceW(c.dc, Some(&mut b)) } as usize;
+            assert_eq!(String::from_utf16_lossy(&b[..n - 1]), unsafe { face(f).0.to_string().unwrap() }); }
+    }
+}

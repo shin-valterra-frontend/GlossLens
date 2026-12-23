@@ -7,19 +7,18 @@ use objc2_core_text::*;
 use std::{path::PathBuf, sync::OnceLock};
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
-fn file(f: Font) -> Option<&'static str> { match f { Font::Segoe => None, Font::Playfair => Some("PlayfairDisplay-Italic.ttf"), Font::Cormorant => Some("CormorantGaramond-Italic.ttf") } }
 fn from_file(name: &str, px: f32, weight: i32) -> Option<CFRetained<CTFont>> { unsafe {
     let url = CFURL::from_file_path(DIR.get()?.join(name))?; let all = CTFontManagerCreateFontDescriptorsFromURL(&url)?;
     let d = all.cast_unchecked::<CTFontDescriptor>().get(0)?;
-    let wght = CFNumber::new_i32(0x7767_6874);     // the four letters "wght": both files hold every weight
+    let wght = CFNumber::new_i32(0x7767_6874);     // the four letters "wght": the italics hold every weight
     Some(CTFont::with_font_descriptor(&d.copy_with_variation(&wght, weight as f64), px as f64, std::ptr::null()))
 }}
 /// Remembers where the shipped fonts are. Returns how many can be opened.
 pub fn load_fonts(dir: &std::path::Path) -> i32 {
-    let _ = DIR.set(dir.to_path_buf()); [Font::Playfair, Font::Cormorant].iter().filter(|f| from_file(file(**f).unwrap(), 16.0, 600).is_some()).count() as i32
+    let _ = DIR.set(dir.to_path_buf()); Font::ALL.iter().filter_map(|f| f.file()).filter(|f| from_file(f, 16.0, 600).is_some()).count() as i32
 }
 fn make(f: Font, px: f32, weight: i32) -> CFRetained<CTFont> {
-    file(f).and_then(|n| from_file(n, px, weight)).unwrap_or_else(|| unsafe {
+    f.file().and_then(|n| from_file(n, px, weight)).unwrap_or_else(|| unsafe {
         let n = NSFont::systemFontOfSize_weight(px.round() as f64, NSFontWeightSemibold);
         CFRetained::retain(std::ptr::NonNull::from(&*n).cast::<CTFont>())     // the two types are interchangeable
     })
@@ -27,7 +26,6 @@ fn make(f: Font, px: f32, weight: i32) -> CFRetained<CTFont> {
 
 pub struct Canvas { px: Box<[u8]>, cg: CFRetained<CGContext>, cur: CFRetained<CTFont>, w: u32, h: u32, font: Font, weight: i32 }
 impl Canvas {
-    pub fn grow(font: Font) -> f32 { if font == Font::Cormorant { 1.22 } else { 1.0 } }
     pub fn new(font: Font, px: f32, weight: i32, w: u32, h: u32) -> Self {
         let mut buf = vec![0u8; (w * h) as usize].into_boxed_slice(); let gray = CGColorSpace::new_device_gray().unwrap();
         let cg = unsafe { CGBitmapContextCreate(buf.as_mut_ptr().cast(), w as usize, h as usize, 8, w as usize, Some(&gray), CGImageAlphaInfo::None.0) }.expect("text canvas");

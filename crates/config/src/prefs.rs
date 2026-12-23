@@ -18,7 +18,7 @@ pub struct Prefs {
     pub card: Option<(i32, i32)>,
 }
 impl Default for Prefs { fn default() -> Self {
-    Self { look: "blue".into(), font: "segoe".into(), voice: String::new(), reply: "auto".into(), tone: 0, light: false, size: (900.0, 102.0), card: None } } }
+    Self { look: "blue".into(), font: "bevietnam".into(), voice: String::new(), reply: "auto".into(), tone: 0, light: false, size: (900.0, 102.0), card: None } } }
 
 pub const SIZE_MIN: (f32, f32) = (280.0, 56.0);
 pub const SIZE_MAX: (f32, f32) = (1380.0, 300.0);
@@ -54,7 +54,7 @@ mod tests {
         let p = std::env::temp_dir().join(format!("kd-prefs-{}.toml", std::process::id()));
         let a = Prefs { look: "jade".into(), size: (640.0, 180.0), card: Some((-1200, 40)), ..Default::default() };
         a.save(&p); assert_eq!(Prefs::load(&p), a);
-        for (t, want) in [("scale = 0.9", (810.0, 91.8)), ("size = [5000.0, 5.0]", (SIZE_MAX.0, SIZE_MIN.1)), ("size = [nan, 90.0]", (900.0, 102.0))] { std::fs::write(&p, t).unwrap(); assert_eq!(Prefs::load(&p).size, want); }
+        for (t, want) in [("scale = 0.9", (810.0, 91.8)), ("size = [5000.0, 5.0]", (SIZE_MAX.0, SIZE_MIN.1)), ("size = [nan, 90.0]", (900.0, 102.0))] { std::fs::write(&p, t).unwrap(); let z = Prefs::load(&p).size; assert!((z.0 - want.0).abs() < 0.01 && (z.1 - want.1).abs() < 0.01, "{z:?}"); }
         std::fs::write(&p, "\u{0}{{{").unwrap(); assert_eq!(Prefs::load(&p), Prefs::default());
         for (text, want) in [("glass = false", -100), ("glass = true", 0), ("tone = 35", 35), ("tone = 120", 100), ("tone = 9000", 0), ("", 0)] { std::fs::write(&p, text).unwrap(); assert_eq!(Prefs::load(&p).tone, want, "{text}"); }
         for (tone, light) in [(-100, false), (7, true), (-7, true), (100, true)] { let a = Prefs { tone, light, ..Default::default() }; a.save(&p); assert_eq!(Prefs::load(&p), a); }

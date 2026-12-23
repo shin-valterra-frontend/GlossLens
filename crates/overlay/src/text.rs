@@ -4,12 +4,18 @@ mod canvas;
 use canvas::Canvas;
 pub use canvas::load_fonts;
 
-/// Typefaces the user can pick: the system's own, and two italics that ship with the app and cover all Vietnamese letters.
+/// Typefaces the user can pick: the system's own, three upright ones and two italics. The five ship with the app and cover all Vietnamese letters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Font { #[default] Segoe, Playfair, Cormorant }
+pub enum Font { #[default] Segoe, Playfair, Cormorant, BeVietnam, Montserrat, Barlow }
 impl Font {
-    pub const ALL: [Font; 3] = [Font::Segoe, Font::Playfair, Font::Cormorant];
-    pub fn key(self) -> &'static str { ["segoe", "playfair", "cormorant"][self as usize] }
+    /// In the order they are offered.
+    pub const ALL: [Font; 6] = [Font::BeVietnam, Font::Montserrat, Font::Barlow, Font::Segoe, Font::Playfair, Font::Cormorant];
+    pub fn key(self) -> &'static str { ["segoe", "playfair", "cormorant", "bevietnam", "montserrat", "barlow"][self as usize] }
+    pub fn name(self) -> &'static str { [if cfg!(windows) { "Segoe UI" } else { "San Francisco" }, "Playfair Display", "Cormorant Garamond", "Be Vietnam Pro", "Montserrat", "Barlow"][self as usize] }
+    /// File in assets/fonts; the system's own font has none.
+    pub(crate) fn file(self) -> Option<&'static str> { [None, Some("PlayfairDisplay-Italic.ttf"), Some("CormorantGaramond-Italic.ttf"), Some("BeVietnamPro-SemiBold.ttf"), Some("Montserrat-SemiBold.ttf"), Some("Barlow-SemiBold.ttf")][self as usize] }
+    /// Some are drawn small or wide on their body; this makes them look the same size.
+    fn grow(self) -> f32 { [1.0, 1.0, 1.22, 0.98, 0.94, 1.08][self as usize] }
     pub fn from_key(k: &str) -> Self { Self::ALL.into_iter().find(|f| f.key() == k).unwrap_or_default() }
 }
 
@@ -45,7 +51,7 @@ pub fn type_size(w: f32, h: f32) -> f32 {
 /// Returns `w * h` pairs of (glyph coverage, blurred copy for the text shadow).
 pub fn label(font: Font, text: &str, w: u32, h: u32, px: f32, weight: i32, shadow_y: f32, shadow_blur: f32, wrap: bool) -> Vec<u8> {
     if text.is_empty() { return vec![0; (w * h * 2) as usize]; }
-    let px = px * Canvas::grow(font); let mut c = Canvas::new(font, px, weight, w, h);
+    let px = px * font.grow(); let mut c = Canvas::new(font, px, weight, w, h);
     if wrap {
         // Centred, in as many lines as fit the height. Long sentences shrink the type, to 70 % at most, before they are cut with dots.
         // Lines are broken here because GDI may split a word before a Vietnamese letter such as "ố".
@@ -88,6 +94,14 @@ mod tests {
         assert!(z.iter().all(|x| *x <= 30.0) && z.iter().cloned().fold(99.0, f32::min) > 12.0, "{l:?}");
         assert!((26.0..=30.0).contains(&type_size(900.0, 102.0)) && type_size(1300.0, 200.0) > 36.0 && type_size(400.0, 200.0) >= 20.0 && type_size(280.0, 56.0) >= 15.0);
         for w in (280..1380).step_by(50) { assert!(type_size(w as f32 + 50.0, 120.0) >= type_size(w as f32, 120.0)); }
+    }
+    /// GDI quietly uses another font when it does not find the one asked for, so every font must give its own picture.
+    #[test]
+    fn every_font_loads_and_draws_vietnamese() {
+        assert_eq!(load_fonts(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts"))), 5);
+        let all: Vec<_> = Font::ALL.iter().map(|f| label(*f, "Ẩm thực Huế: thưởng thức những món ngon", 700, 60, 26.0, 600, 1.0, 2.0, true)).collect();
+        for (i, a) in all.iter().enumerate() { assert!(a.iter().any(|v| *v > 200)); for b in &all[..i] { assert!(a.iter().zip(b).filter(|(x, y)| x.abs_diff(**y) > 90).count() > 800, "{:?}", Font::ALL[i]); } }
+        for f in Font::ALL { assert_eq!(Font::from_key(f.key()), f); }
     }
     #[test]
     fn empty_label_is_blank() { assert!(label(Font::Segoe, "", 40, 20, 16.0, 600, 1.0, 2.0, false).iter().all(|v| *v == 0)); }
