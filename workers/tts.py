@@ -21,9 +21,22 @@ def reader():
         else: q.put((epoch, m))
     q.put(None)
 eng = {}
+# Voices of this computer's owner, made from his own recordings (data/voices/<name>.npz, kept out of git). A computer without the file
+# simply has no such voice: a request for it is spoken with Adam instead.
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+USER = {}
+for f in sorted(os.listdir(os.path.join(ROOT, "data", "voices"))) if os.path.isdir(os.path.join(ROOT, "data", "voices")) else []:
+    if f.endswith(".npz"):
+        d = np.load(os.path.join(ROOT, "data", "voices", f)); USER[f[:-4].capitalize()] = dict(speaker_emb=d["speaker_emb"].astype(np.float32), codes=d["codes"].astype(np.int64))
 def engine(p):
-    if p not in eng: eng[p] = V3TurboVieNeuTTS(backend="onnx", device="cpu", precision=p)
+    if p not in eng:
+        e = V3TurboVieNeuTTS(backend="onnx", device="cpu", precision=p)
+        for name, v in USER.items(): e._preset_voices[name] = dict(description="", gender="male", style=e.default_style, **v)
+        eng[p] = e
     return eng[p]
+def voice_for(e, name):
+    try: e.get_preset_voice(name); return name
+    except Exception: return "Adam"
 for _ in engine("int8").infer_stream("Xin chào.", voice="Adam", apply_watermark=False): pass
 threading.Thread(target=reader, daemon=True).start(); send(0, -1)
 while (j := q.get()) is not None:
@@ -31,7 +44,8 @@ while (j := q.get()) is not None:
     if ep != epoch: continue
     try:
         held, begun = np.zeros(0, "<f4"), False       # quiet at both ends is cut: clauses follow each other closely, and the first sound comes sooner
-        for a in engine(m.get("precision", "int8")).infer_stream(m["text"], voice=m["voice"], apply_watermark=False):
+        e = engine(m.get("precision", "int8")); vname = voice_for(e, m["voice"])
+        for a in e.infer_stream(m["text"], voice=vname, apply_watermark=False):
             if ep != epoch: break
             held = np.concatenate([held, np.asarray(a, "<f4").reshape(-1)]); loud = np.flatnonzero(np.abs(held) > 0.008)
             if not len(loud): held = held if begun else held[-960:]; continue

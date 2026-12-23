@@ -24,6 +24,12 @@ pace = 253
 gender = "male"
 region = "south"
 [[tts_voice.voices]]
+# The owner's own voice, made from his recordings (data/voices/shin.npz, not in git). Elsewhere it is spoken with Adam.
+name = "Shin"
+pace = 240
+gender = "male"
+region = "south"
+[[tts_voice.voices]]
 name = "Mỹ Duyên"
 pace = 201
 gender = "female"
