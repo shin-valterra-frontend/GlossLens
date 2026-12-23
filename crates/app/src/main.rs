@@ -1,6 +1,8 @@
 //! GlossLens: live Vietnamese subtitles and voice for anything the PC plays, or for a microphone.
 #![windows_subsystem = "windows"]
 mod listen;
+mod mode;
+mod read;
 mod speak;
 mod state;
 mod sys;
@@ -26,18 +28,20 @@ fn main() {
     let old = std::panic::take_hook(); let s2 = s.clone();
     std::panic::set_hook(Box::new(move |i| { s2.log(format!("panic: {i}")); old(i); }));
     if !ui_only { sys::hotkeys(el.create_proxy()); } overlay::text::load_fonts(&s.root.join("assets/fonts")); s.write_live();
-    let (tx, rx) = channel(); let tx2 = tx.clone();
+    let (tx, rx) = channel(); let tx2 = tx.clone(); let (page, pages) = channel();
+    { let s = s.clone(); std::thread::spawn(move || read::run(s, pages)); }
     { let s = s.clone(); std::thread::spawn(move || s.pager()); }
     let a = { let s = s.clone(); std::thread::spawn(move || if !ui_only { listen::run(s, tx) }) };
     let b = { let s = s.clone(); std::thread::spawn(move || if !ui_only { speak::run(s, rx) }) };
     // For tests: KD_PANEL=1 opens the gallery, KD_AUTO=on starts translating at once, KD_EXIT=<seconds> quits by itself and ignores the mouse.
     if std::env::var("KD_AUTO").is_ok() { let _ = el.create_proxy().send_event(Wake::Toggle); }
     if std::env::var("KD_SOURCE").is_ok_and(|v| v == "mic") { s.mic.store(true, Relaxed); s.write_live(); }
+    if std::env::var_os("KD_READ").is_some() { let _ = el.create_proxy().send_event(Wake::Reading); }
     if std::env::var_os("KD_PANEL").is_some() { let _ = el.create_proxy().send_event(Wake::Panel); }
     if let Some(t) = std::env::var("KD_EXIT").ok().and_then(|v| v.parse().ok()) {
         let p = el.create_proxy(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(t)); let _ = p.send_event(Wake::Quit); });
     }
-    el.run_app(&mut ui::Ui::new(s.clone(), tokens, tx2)).unwrap();
+    el.run_app(&mut ui::Ui::new(s.clone(), tokens, tx2, page)).unwrap();
     s.quit.store(true, Relaxed); s.on.store(false, Relaxed);
     let _ = (a.join(), b.join());
     std::thread::sleep(std::time::Duration::from_millis(400)); // lets the ducker give volumes back

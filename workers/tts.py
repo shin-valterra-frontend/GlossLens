@@ -30,10 +30,14 @@ while (j := q.get()) is not None:
     ep, m = j
     if ep != epoch: continue
     try:
+        held, begun = np.zeros(0, "<f4"), False       # quiet at both ends is cut: clauses follow each other closely, and the first sound comes sooner
         for a in engine(m.get("precision", "int8")).infer_stream(m["text"], voice=m["voice"], apply_watermark=False):
             if ep != epoch: break
-            a = np.asarray(a, "<f4").reshape(-1)
-            if len(a): send(m["id"], len(a), a.tobytes())
+            held = np.concatenate([held, np.asarray(a, "<f4").reshape(-1)]); loud = np.flatnonzero(np.abs(held) > 0.008)
+            if not len(loud): held = held if begun else held[-960:]; continue
+            if not begun: held = held[max(loud[0] - 960, 0):]; loud = np.flatnonzero(np.abs(held) > 0.008); begun = True
+            n = int(loud[-1]) + 1; send(m["id"], n, held[:n].tobytes()); held = held[n:]
+        if ep == epoch and begun and len(held): held = held[:6000] * np.linspace(1, 0, min(len(held), 6000), dtype="<f4"); send(m["id"], len(held), held.astype("<f4").tobytes())
         send(m["id"], 0)
     except Exception as e: print("tts:", e, file=sys.stderr); send(m["id"], -2)
 os._exit(0)

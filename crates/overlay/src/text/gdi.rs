@@ -28,10 +28,10 @@ impl Canvas {
     }}
     pub fn set_size(&mut self, px: f32) { unsafe { let f = make(self.font, px, self.weight); SelectObject(self.dc, f.into()); let _ = DeleteObject(self.cur.into()); self.cur = f; } }
     pub fn wide(&self, t: &str) -> f32 { let u: Vec<u16> = t.encode_utf16().collect(); let mut z = SIZE::default(); let _ = unsafe { GetTextExtentPoint32W(self.dc, &u, &mut z) }; z.cx as f32 }
-    /// One line, in the middle or at the left, centred between `top` and `bottom`. `cut` ends it with dots when it is too wide.
-    pub fn draw(&mut self, t: &str, top: i32, bottom: i32, cut: bool, left: bool) {
-        let mut s: Vec<u16> = t.encode_utf16().collect(); let mut r = RECT { left: 0, top, right: self.w as i32, bottom };
-        unsafe { DrawTextW(self.dc, &mut s, &mut r, if left { DT_LEFT } else { DT_CENTER } | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_NOCLIP | if cut { DT_END_ELLIPSIS } else { Default::default() }); }
+    /// One line, in the middle or from `left` on, centred between `top` and `bottom`. `cut` ends it with dots when it is too wide.
+    pub fn draw(&mut self, t: &str, top: i32, bottom: i32, cut: bool, left: Option<i32>) {
+        let mut s: Vec<u16> = t.encode_utf16().collect(); let mut r = RECT { left: left.unwrap_or(0), top, right: self.w as i32, bottom };
+        unsafe { DrawTextW(self.dc, &mut s, &mut r, if left.is_some() { DT_LEFT } else { DT_CENTER } | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_NOCLIP | if cut { DT_END_ELLIPSIS } else { Default::default() }); }
     }
     /// Coverage of every pixel, 0 to 255.
     pub fn finish(self) -> Vec<f32> { unsafe { let _ = GdiFlush(); std::slice::from_raw_parts(self.bits as *const u8, (self.w * self.h * 4) as usize).chunks(4).map(|p| p[1] as f32).collect() } }

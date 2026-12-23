@@ -55,18 +55,19 @@ pub fn label(font: Font, text: &str, w: u32, h: u32, px: f32, weight: i32, shado
     if wrap {
         // Centred, in as many lines as fit the height. Long sentences shrink the type, to 70 % at most, before they are cut with dots.
         // Lines are broken here because GDI may split a word before a Vietnamese letter such as "ố".
-        let mut size = px; let fits = |size: f32| ((h as f32 * 0.92 / (size * 1.35)) as usize).max(1);
+        // At the left edge (a translated paragraph) there is less room to spare, and it may shrink further.
+        let mut size = px; let fits = |size: f32| ((h as f32 * if left { 0.99 } else { 0.92 } / (size * 1.35)) as usize).max(1); let (side, least) = if left { (0.7, 0.55) } else { (1.84, 0.72) };
         let lines = loop {
-            let l = lay_out(text, w as f32 - size * 1.84, fits(size), &|t: &str| c.wide(t));
-            if l.len() <= fits(size) || size < px * 0.72 { break l; }
+            let l = if left { wrap_words(text, w as f32 - size * side, &|t: &str| c.wide(t)) } else { lay_out(text, w as f32 - size * side, fits(size), &|t: &str| c.wide(t)) };
+            if l.len() <= fits(size) || size < px * least { break l; }
             size -= px * 0.04; c.set_size(size);
         };
         let max = fits(size); let step = (size * 1.35).round() as i32; let n = lines.len().min(max); let top = (h as i32 - step * n as i32) / 2;
         for (k, l) in lines.iter().take(max).enumerate() {
             let t = if k + 1 == max && lines.len() > max { format!("{l}…") } else { l.clone() };
-            c.draw(&t, top + step * k as i32, top + step * (k as i32 + 1), false, left);
+            c.draw(&t, top + step * k as i32, top + step * (k as i32 + 1), false, left.then_some((size * side / 2.0) as i32));
         }
-    } else { c.draw(text, 0, h as i32, true, left); }
+    } else { c.draw(text, 0, h as i32, true, left.then_some(0)); }
     let m = c.finish();
     let (sg, oy) = ((shadow_blur / 2.0).max(0.01), shadow_y.round() as i32);
     let g: Vec<f32> = (-4..=4).map(|i| (-(i * i) as f32 / (2.0 * sg * sg)).exp()).collect();

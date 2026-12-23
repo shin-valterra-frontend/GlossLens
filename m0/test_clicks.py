@@ -5,7 +5,7 @@ u = c.windll.user32; u.SetProcessDPIAware(); u.FindWindowW.restype = w.HWND; u.P
 R = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); O = os.path.abspath(sys.argv[1]); os.makedirs(O, exist_ok=True); P = f"{R}/data/user_prefs.toml"; M = f"{O}/mouse.txt"; L = f"{R}/data/app.log"
 keep = open(P, encoding="utf-8").read() if os.path.exists(P) else ""; open(P, "w").write('voice = "Adam"\n'); open(M, "w").write("5 5 0")
 UI = "glosslens.exe" in subprocess.run(["tasklist"], capture_output=True, text=True).stdout; print("window only, the app is in use" if UI else "with voice")
-p = subprocess.Popen([f"{R}/target/release/glosslens.exe"], env=dict(os.environ, KD_MOUSE=M, KD_EXIT="45", KD_OUT="CABLE Input", KD_DUCK_PID=str(os.getpid()), **({"KD_UI_ONLY": "1"} if UI else {})))
+p = subprocess.Popen([f"{R}/target/release/glosslens.exe"], env=dict(os.environ, KD_MOUSE=M, KD_EXIT="70", KD_OUT="CABLE Input", KD_DUCK_PID=str(os.getpid()), **({"KD_UI_ONLY": "1"} if UI else {})))
 rd = lambda: open(L, encoding="utf-8").read() if os.path.exists(L) else ""; time.sleep(1); t = time.time()
 while ("window ready" if UI else "voice ready") not in rd() and time.time() - t < 30: time.sleep(.2)
 found = []
@@ -28,12 +28,12 @@ def click(x, y): press(x, y); up(x, y)
 def pref(k): return next((l.split("=")[1].strip() for l in open(P, encoding="utf-8") if l.startswith(k + " ")), None)
 def check(name, good): global ok; ok &= bool(good); print("ok  " if good else "FAIL", name, flush=True)
 last = lambda k: next((l.split(k)[1].split()[0].strip(",") for l in reversed(rd().splitlines()) if k in l), None)
-OPT, HIDE, X, DOTS = (550, 501), (668, 501), (748, 501), (912, 570)
+MODE, OPT, HIDE, X, DOTS = (194, 501), (627, 501), (745, 501), (825, 501), (912, 570)
 click(*OPT); check("Tùy chọn opens the gallery", last("panel=") == "true"); click(*OPT); check("Đóng bảng closes it", last("panel=") == "false")
 click(*OPT); click(*X); check("x closes the gallery and not the app", last("panel=") == "false" and p.poll() is None)
 click(*OPT); click(1200, 900); check("a click elsewhere closes it", "clicked elsewhere" in rd() and last("panel=") == "false")
 click(*OPT); u.PostMessageW(h, 0x100, 0x1B, 1 | 1 << 16); u.PostMessageW(h, 0x101, 0x1B, 0xC0010001); time.sleep(.3); check("Esc closes it", last("panel=") == "false")
-click(*OPT); n = rd().count("first audio"); click(450, 377); t = time.time()
+click(*OPT); n = rd().count("first audio"); click(480, 347); t = time.time()
 if not UI:
     while rd().count("first audio") == n and time.time() - t < 4: time.sleep(.05)
     check("▶ Mỹ Duyên speaks", rd().count("first audio") > n)
@@ -58,6 +58,12 @@ turn("loud", 100, 40); check(f"voice turned down {pref('loud')}", pref("loud") i
 click(161, 377); click(570, 348); time.sleep(.6); check("fonts page: Montserrat", pref("font") == '"montserrat"'); click(161, 417); click(412, 344); time.sleep(.6); check(f"colours page: {pref('look')}", pref("look") == '"violet"')
 click(450, 412); time.sleep(.6); check(f"reply language {pref('reply')}", pref("reply") == '"en"'); click(161, 338); time.sleep(.7)
 click(*HIDE); check("Ẩn nút hides everything but the card", last("hidden=") == "true"); time.sleep(1.2); click(*DOTS); check("••• brings it back", last("hidden=") == "false")
+def moved(): q = w.RECT(); u.GetWindowRect(h, c.byref(q)); r.left, r.top = q.left, q.top
+click(*OPT); click(293, 347); time.sleep(.7); check("Tự khớp switches one voice for everybody on", pref("match_voices") == "false"); click(293, 347); click(*OPT)
+was = (r.left, r.top); click(*MODE); time.sleep(.6); moved(); check("Đang nghe goes over to reading", last("mode=") == "reading")
+click(276, 501); check("Đè dịch goes on to both languages", last("view=") == "1"); click(276, 501); click(276, 501); check("and round again", last("view=") == "0")
+click(427, 501); check("Tạm dừng holds it", last("paused=") == "true"); click(427, 501); click(664, 572); time.sleep(.6); check("Trọn đoạn switches off", pref("snap") == "false"); click(664, 572)
+click(124, 501); time.sleep(.6); moved(); check("back to listening, at the old place", last("mode=") == "listening" and (r.left, r.top) == was)
 click(*OPT)
 size = lambda: tuple(float(v) for v in pref("size").strip("[]").split(",")); near = lambda a, b: all(abs(x - y) <= 3 for x, y in zip(a, b))
 def pull(x, y, dx, dy):       # screen positions are taken once: the window itself moves when the left or top edge is pulled
@@ -74,5 +80,5 @@ check(f"the card follows while it is dragged {b.left - q.left, b.top - q.top}, s
 u.GetWindowRect(h, c.byref(q)); r.left, r.top = q.left, q.top
 m = pull(400, 552, 0, 30); check(f"top edge: lower from the top {size()} window {m}", near(size(), (850, 102)) and near(m, (0, 30)))
 pull(888, 652, -2000, -2000); check(f"smallest {size()}", near(size(), (280, 56))); pull(318, 606, 3000, 3000); check(f"largest {size()}", near(size(), (1380, 300)))
-pull(1418, 850, -530, -198); t = 40 + (size()[0] - 604) / 2; click(t + 360, 501); click(t + 562, 501); p.wait(20); check("x closes the app", p.returncode == 0)
+pull(1418, 850, -530, -198); t = 40 + (size()[0] - 736) / 2; click(t + 492, 501); click(t + 694, 501); p.wait(20); check("x closes the app", p.returncode == 0)
 open(P, "w", encoding="utf-8").write(keep); print("PASS" if ok else "FAIL"); sys.exit(not ok)

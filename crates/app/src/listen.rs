@@ -24,7 +24,9 @@ fn capture_loop(s: Arc<Shared>, tx: SyncSender<Vec<f32>>) {
         let mic = s.mic.load(Relaxed); let stop = Arc::new(AtomicBool::new(false));
         let (s2, tx2, mut dec) = (s.clone(), tx.clone(), Decimator::default());
         let test = std::env::var_os("KD_EXIT").is_some(); let (mut blocks, mut loud) = (0u32, 0f32);
-        let src = if mic { Src::Mic(mic_name.clone()) } else { Src::Proc(std::process::id(), true) };
+        // Test runs listen to the test's own player only, never to what the user is playing meanwhile.
+        let only = std::env::var("KD_HEAR_PID").ok().and_then(|p| p.parse().ok());
+        let src = if mic { Src::Mic(mic_name.clone()) } else if let Some(p) = only { Src::Proc(p, false) } else { Src::Proc(std::process::id(), true) };
         let r = try_capture(src, stop.clone(), move |x| {
             let mut x = x.to_vec();
             // Test runs only: how much was heard, about every five seconds.
@@ -56,9 +58,11 @@ pub fn run(s: Arc<Shared>, say: Sender<Say>) {
     let mut wait = 500;
     while !s.quit.load(Relaxed) {
         let t0 = Instant::now();
+        if s.modes.resting() { std::thread::sleep(Duration::from_millis(100)); continue; }
         if let Err(e) = session(&s, &rx, &say) { s.log(format!("speech worker: {e}")); }
         s.asr_ready.store(false, Relaxed);
         if s.quit.load(Relaxed) { break; }
+        if s.modes.resting() { s.log("listening gave its memory back"); continue; }
         if t0.elapsed() > Duration::from_secs(60) { wait = 500; }
         s.status("Đang khôi phục phần nhận diện"); std::thread::sleep(Duration::from_millis(wait)); wait = (wait * 2).min(10_000);
     }
@@ -89,7 +93,8 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Vec<f32>>, say: &Sender<Say>) -> std::
                     s2.edit(|_| {});
                     // Speech that is already Vietnamese is shown but not read out again.
                     let lang = v["lang"].as_str().unwrap_or("vi").to_string(); // not "vi": an answer for the other person, always spoken
-                    if lang != "vi" || (s2.voice_on() && !v["same"].as_bool().unwrap_or(false)) { let _ = say.send(Say { id, text, end, lang }); }
+                    if lang != "vi" || (s2.voice_on() && !v["same"].as_bool().unwrap_or(false)) { let who = v["spk"].as_u64().map(|n| (n as u32, v["gender"].as_str().map(|g| g == "male")));
+                        let _ = say.send(Say { id, text, end, lang, who, asked: false }); }
                 }
                 "error" => { s2.log(format!("worker error: {text}")); s2.status(&text) }
                 _ => {}
@@ -102,7 +107,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Vec<f32>>, say: &Sender<Say>) -> std::
         let b: Vec<u8> = x.iter().flat_map(|v| v.to_le_bytes()).collect(); stdin.write_all(&b)?; stdin.flush()?;
         *n += x.len() as u64; *clock.lock().unwrap() = (*n, Instant::now()); Ok(())
     };
-    while !s.quit.load(Relaxed) && !dead.load(Relaxed) {
+    while !s.quit.load(Relaxed) && !dead.load(Relaxed) && !s.modes.resting() {
         let x = rx.recv_timeout(Duration::from_millis(60));
         if !s.asr_ready.load(Relaxed) { continue; }
         if !s.on.load(Relaxed) {

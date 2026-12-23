@@ -6,6 +6,8 @@ use std::path::Path;
 #[serde(default)]
 pub struct Prefs {
     pub look: String, pub font: String, pub voice: String,
+    /// Every speaker gets a voice of their own gender; the chosen voice goes to the first one it fits.
+    pub match_voices: bool,
     /// Language for replies in microphone mode: "auto" answers in the last foreign language heard.
     pub reply: String,
     /// Subtitle background, -100 solid dark, 0 clear, 100 solid light. High contrast in Windows is always solid dark.
@@ -18,11 +20,15 @@ pub struct Prefs {
     pub loud: u8,
     /// Width and height of the subtitle card in logical pixels. The type size follows from them.
     pub size: (f32, f32),
+    /// The same for the reading glass, and its place on the desktop.
+    pub lens: (f32, f32), pub lens_at: Option<(i32, i32)>,
+    /// Reading: 0 translation over the original, 1 both, 2 the original alone.
+    pub view: u8, /** whole paragraphs even where they run past the edge */ pub snap: bool, /** leave out a site's navigation */ pub skip_menus: bool,
     /// Top-left corner of the subtitle card on the desktop, in physical pixels.
     pub card: Option<(i32, i32)>,
 }
 impl Default for Prefs { fn default() -> Self {
-    Self { look: "blue".into(), font: "bevietnam".into(), voice: String::new(), reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), card: None } } }
+    Self { look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, snap: true, skip_menus: true, card: None } } }
 
 pub const SIZE_MIN: (f32, f32) = (280.0, 56.0);
 pub const SIZE_MAX: (f32, f32) = (1380.0, 300.0);
@@ -32,6 +38,9 @@ pub fn card_size(w: f32, h: f32) -> (f32, f32) {
     (w.clamp(SIZE_MIN.0, SIZE_MAX.0), h.clamp(SIZE_MIN.1, SIZE_MAX.1))
 }
 
+/// The reading glass is taller; below its smallest size no paragraph fits.
+pub fn lens_size(w: f32, h: f32) -> (f32, f32) { if !w.is_finite() || !h.is_finite() { return (760.0, 520.0); } (w.clamp(320.0, SIZE_MAX.0), h.clamp(160.0, 740.0)) }
+
 impl Prefs {
     pub fn load(p: &Path) -> Self {
         let mut s: Self = std::fs::read_to_string(p).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default();
@@ -39,7 +48,7 @@ impl Prefs {
         #[derive(Deserialize)] struct Old { glass: Option<bool>, scale: Option<f32>, size: Option<(f32, f32)> }
         let old = std::fs::read_to_string(p).ok().and_then(|t| toml::from_str::<Old>(&t).ok());
         if let Some(Old { scale: Some(k), size: None, .. }) = old { s.size = (900.0 * k, 102.0 * k); }
-        s.size = card_size(s.size.0, s.size.1);
+        s.size = card_size(s.size.0, s.size.1); s.lens = lens_size(s.lens.0, s.lens.1); s.view = s.view.min(2);
         s.tone = s.tone.clamp(-100, 100); s.keep = s.keep.map(|k| k.min(100)); s.loud = s.loud.min(100);
         if s.tone == 0 && old.is_some_and(|o| o.glass == Some(false)) { s.tone = -100; }
         s

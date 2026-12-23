@@ -12,27 +12,77 @@ tempo_max = 1.25
 drop_policy = "drop_audio_keep_sub"
 
 # Southern Vietnamese voices first (owner's choice). Names are VieNeu v3 Turbo presets.
+# pace: syllables a minute, measured by m0/speech/voice_survey.py; slow voices are sped up first when the reading falls behind.
+# With several speakers each one gets a voice of the same gender, in this order; voices with their own precision are left out,
+# because loading a second engine would hold everything up.
 [tts_voice]
 default = "Adam"
 precision = "int8"
 [[tts_voice.voices]]
 name = "Adam"
+pace = 253
 gender = "male"
 region = "south"
 [[tts_voice.voices]]
 name = "Mỹ Duyên"
+pace = 201
 gender = "female"
 region = "south"
 [[tts_voice.voices]]
 name = "Đức Trí"
+pace = 186
 gender = "male"
 region = "south"
 [[tts_voice.voices]]
 name = "Trúc Ly"
+pace = 289
 gender = "female"
 region = "north"
 [[tts_voice.voices]]
 name = "Anh Khôi"
+pace = 268
 gender = "male"
 region = "north"
 precision = "fp32"       # int8 sounded less clear for this voice
+[[tts_voice.voices]]
+name = "Thái Sơn"
+pace = 229
+gender = "male"
+region = "south"
+style = "ấm, kể chuyện"
+[[tts_voice.voices]]
+name = "Thùy Dung"
+pace = 279
+gender = "female"
+region = "south"
+style = "rõ, tin tức"
+[[tts_voice.voices]]
+name = "Quang Sơn"
+pace = 211
+gender = "male"
+region = "central"
+style = "sáng, trẻ"
+[[tts_voice.voices]]
+name = "Ngọc Trân"
+pace = 217
+gender = "female"
+region = "central"
+style = "trầm, chín chắn"
+[[tts_voice.voices]]
+name = "Minh Đức"
+pace = 220
+gender = "male"
+region = "north"
+style = "chững, tin tức"
+[[tts_voice.voices]]
+name = "Mai Anh"
+pace = 241
+gender = "female"
+region = "north"
+style = "rõ, tin tức"
+[[tts_voice.voices]]
+name = "Đoan Trang"
+pace = 234
+gender = "female"
+region = "north"
+style = "cao, trẻ"

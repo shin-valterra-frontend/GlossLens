@@ -5,6 +5,8 @@ use mixer::ramp_gain;
 use std::{path::Path, process::{Child, Command}, sync::{atomic::Ordering::*, Arc}, time::{Duration, Instant}};
 use winit::{event_loop::{EventLoop, EventLoopProxy}, window::{Window, WindowAttributes}};
 
+/// Whether the reading mode works here.
+pub const CAN_READ: bool = true;
 pub const CAN_DUCK: bool = true; pub const NO_DUCK: &str = "";
 pub const CONTRAST_ON: &str = "Windows đang bật tương phản cao nên nền luôn tối đặc";
 /// Python of an installed copy, and the one used for development.
@@ -28,7 +30,7 @@ pub fn pointer() -> (Point, bool) {
 
 pub fn hotkeys(p: EventLoopProxy<Wake>) {
     use windows::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
-    let keys = [('1', Wake::Mode(SUB)), ('2', Wake::Mode(VOICE)), ('3', Wake::Mode(SILENT)), ('D', Wake::Toggle), ('M', Wake::Duck), ('S', Wake::Source)];
+    let keys = [('1', Wake::Mode(SUB)), ('2', Wake::Mode(VOICE)), ('3', Wake::Mode(SILENT)), ('D', Wake::Toggle), ('M', Wake::Duck), ('S', Wake::Source), ('R', Wake::Reading)];
     std::thread::spawn(move || unsafe {
         for (i, k) in keys.iter().enumerate() { let _ = RegisterHotKey(None, i as i32, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, k.0 as u32); }
         let mut m = MSG::default();

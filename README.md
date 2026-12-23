@@ -34,7 +34,7 @@ Mỗi dòng là một ý trọn vẹn, tối đa hai dòng một lần. Khung tr
 <tr><td><img src="docs/giong-doc.png" alt="Tiếng gốc nhỏ lại khi giọng Việt đọc"></td><td>
 
 ### Nghe thay vì nhìn
-Năm giọng Việt, nam và nữ. Khi đọc, tiếng gốc tự nhỏ lại rồi trở về như cũ. Thấy còn to, xoay núm cho vừa tai. Bạn cứ làm việc khác.
+Mười hai giọng Việt, nam và nữ, đủ ba miền. Hai, ba người nói thì mỗi người một giọng đúng giới tính. Khi đọc, tiếng gốc tự nhỏ lại rồi trở về như cũ. Thấy còn to, xoay núm cho vừa tai. Bạn cứ làm việc khác.
 </td></tr>
 <tr><td><img src="docs/micro.png" alt="Nói tiếng Việt vào micro, app hiện và đọc tiếng Anh"></td><td>
 
@@ -71,6 +71,7 @@ Lệnh này tải khoảng 14 GB (Python, thư viện, model nghe, model dịch,
 | Bật hoặc tắt dịch | nút **Bật dịch**, hoặc `Ctrl+Alt+D` |
 | Chuyển giữa tiếng máy tính và micro | nút **Máy tính/Micro**, hoặc `Ctrl+Alt+S` |
 | Chỉ phụ đề / có giọng đọc / tắt tiếng gốc | `Ctrl+Alt+1` / `2` / `3` |
+| Đổi giữa Đang nghe và Đang đọc (dịch chữ nằm dưới kính) | Nút **Đang nghe**, hoặc `Ctrl+Alt+R` |
 | Đổi giọng, phông chữ, màu, độ to và độ trong của nền | **Tùy chọn**, xoay núm hoặc lăn chuột trên núm |
 | Di chuyển, đổi kích thước | kéo khung; kéo cạnh hoặc góc; lăn chuột |
 
@@ -84,7 +85,7 @@ Lệnh này tải khoảng 14 GB (Python, thư viện, model nghe, model dịch,
 
 **Có cần mạng không?** Chỉ lúc cài. Sau đó mọi thứ chạy trên máy.
 
-**Máy yếu hơn có dùng được không?** Trên Windows bắt buộc có card NVIDIA. Dưới 12 GB bộ nhớ thì phần dịch sẽ chậm.
+**Máy yếu hơn có dùng được không?** Trên Windows bắt buộc có card NVIDIA. Card dưới 11 GB bộ nhớ được tự chọn model dịch nhỏ hơn (Index-Translate 2B) để vẫn kịp tiếng.
 
 **Dịch từ tiếng nào?** Đến nay chủ yếu được thử với tiếng Anh. Tiếng Nhật, Trung, Hàn chạy được nhưng chưa đo độ chính xác.
 
@@ -121,6 +122,8 @@ Mã nguồn theo giấy phép [MIT](LICENSE). Những phần được tải khi 
 | [faster-whisper-large-v3-turbo-ct2](https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2) | MIT |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [pywhispercpp](https://github.com/absadiki/pywhispercpp) (bản Mac) | MIT |
 | [Gemma 4 12B, E4B](https://ollama.com/library/gemma4) | Apache 2.0 |
+| [Index-Translate 2B](https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF), cho card dưới 11 GB | Apache 2.0 |
+| [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) | OpenMDW 1.1 |
 | [VieNeu-TTS v3 Turbo](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo) | Apache 2.0 |
 | [MOSS-Audio-Tokenizer-Nano](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX) | Apache 2.0 |
 | [Ollama](https://github.com/ollama/ollama) | MIT |

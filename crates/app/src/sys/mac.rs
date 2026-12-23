@@ -8,6 +8,8 @@ use std::{path::Path, process::{Child, Command}, sync::atomic::{AtomicU64, Order
 use winit::{event_loop::{EventLoop, EventLoopProxy}, window::{Window, WindowAttributes}};
 
 /// macOS has no volume for each app, so the original sound keeps its level.
+/// Whether the reading mode works here.
+pub const CAN_READ: bool = false;
 pub const CAN_DUCK: bool = false; pub const NO_DUCK: &str = "Bản cho Mac chưa hạ được tiếng gốc";
 pub const CONTRAST_ON: &str = "macOS đang bật tăng tương phản nên nền luôn tối đặc";
 /// Python of an installed copy, and the one used for development.

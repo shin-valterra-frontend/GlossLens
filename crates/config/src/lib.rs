@@ -1,7 +1,7 @@
 //! Reads `runtime.toml` once at start-up. Out-of-range values are rejected here.
 use serde::Deserialize;
 mod prefs;
-pub use prefs::{card_size, Prefs, SIZE_MAX, SIZE_MIN};
+pub use prefs::{card_size, lens_size, Prefs, SIZE_MAX, SIZE_MIN};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,7 +34,7 @@ pub enum DropPolicy { DropAudioKeepSub }
 pub struct TtsVoice { pub default: String, pub precision: Precision, pub voices: Vec<Voice> }
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Voice { pub name: String, pub gender: Gender, pub region: Region, pub precision: Option<Precision> }
+pub struct Voice { pub name: String, pub gender: Gender, pub region: Region, pub precision: Option<Precision>, /** syllables a minute */ pub pace: Option<u32>, /** how it sounds, for people */ pub style: Option<String> }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Precision { Int8, Fp32 }

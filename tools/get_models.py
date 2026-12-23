@@ -13,3 +13,13 @@ for repo, rev, files in [
     snapshot_download(repo, revision=rev, cache_dir=HUB, allow_patterns=files)
     d = os.path.join(HUB, "models--" + repo.replace("/", "--"), "refs"); os.makedirs(d, exist_ok=True)
     open(os.path.join(d, "main"), "w").write(rev)          # the app asks for "main" and works offline
+# Who is speaking. The same for every computer.
+def plain(repo, rev, files, to):
+    print("  ", repo, flush=True)
+    for f in files: hf_hub_download(repo, f, revision=rev, local_dir=to)
+D = os.path.join(HUB, "..", "diar"); plain("onnx-community/Nemotron-3-Diarization-ONNX", "353b6f8ad2cac3580e982d7fbdf0a010786b0406", ["onnx/model_fp16.onnx", "onnx/model_fp16.onnx_data"], D)
+for f in ("model_fp16.onnx", "model_fp16.onnx_data"):
+    if os.path.isfile(os.path.join(D, "onnx", f)): os.replace(os.path.join(D, "onnx", f), os.path.join(D, f))
+if "small" in sys.argv:      # the translator for graphics cards under 11 GB; install.ps1 hands it to Ollama
+    M = os.path.join(HUB, ".."); plain("IndexTeam/Index-Translate-2B-GGUF", "3a0eca6ce931d88d00614d427ab3ed8ff0743902", ["Index-Translate-2B.Q4_K_M.gguf"], M)
+    open(os.path.join(M, "index.mf"), "w").write("FROM ./Index-Translate-2B.Q4_K_M.gguf\n")

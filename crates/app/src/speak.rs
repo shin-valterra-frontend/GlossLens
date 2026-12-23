@@ -6,7 +6,10 @@ use std::io::{BufReader, Write};
 use std::sync::{atomic::{AtomicBool, Ordering::*}, mpsc::*, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub struct Say { pub id: u64, pub text: String, pub end: Instant, pub lang: String }
+pub struct Say { pub id: u64, pub text: String, pub end: Instant, pub lang: String,
+    /// Number of the person who said it and whether it is a man, when that is known.
+    pub who: Option<(u32, Option<bool>)>, /** asked for by hand, so never too old */ pub asked: bool }
+impl Say { pub fn asked(text: String) -> Self { Self { id: u32::MAX as u64, text, end: Instant::now(), lang: "vi".into(), who: None, asked: true } } }
 type Play = Arc<Mutex<VecDeque<f32>>>;
 
 pub fn run(s: Arc<Shared>, rx: Receiver<Say>) {
@@ -27,7 +30,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play) -> std::io::Result<
     std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if ftx.send(f).is_err() { break; } });
     let c = &s.cfg;
     let mut queue: VecDeque<Say> = VecDeque::new();
-    let mut now: Option<(Say, Tempo, bool)> = None; let mut ready = false;
+    let mut now: Option<(Say, Tempo, bool)> = None; let mut cast = tts::Cast::default(); let mut ready = false;
     while !s.quit.load(Relaxed) {
         while let Ok(x) = rx.try_recv() { queue.push_back(x); }
         if !s.may_speak() {
@@ -38,19 +41,29 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play) -> std::io::Result<
         let left = play.lock().unwrap().len() as u32 / 48;
         // With a microphone the app deafens itself while it speaks, so it waits for a pause instead of cutting people off.
         let polite = !s.mic.load(Relaxed) || s.heard_at.lock().unwrap().is_none_or(|t| t.elapsed() > Duration::from_millis(1100));
-        if ready && now.is_none() && left < 350 && polite { if let Some(x) = queue.pop_front() {
+        if ready && now.is_none() && left < 350 && polite { if let Some(mut x) = queue.pop_front() {
+            // Clauses of one person that are already waiting are read in one go: it sounds more natural and takes less time.
+            while !x.asked && x.lang == "vi" && queue.front().is_some_and(|y| !y.asked && y.lang == "vi" && y.who.map(|w| w.0) == x.who.map(|w| w.0) && x.text.len() + y.text.len() < 220)
+                && x.end.elapsed().as_millis() < c.tts_queue.max_age_ms as u128 { let y = queue.pop_front().unwrap(); x.text = format!("{} {}", x.text, y.text); }
             let age = x.end.elapsed().as_millis() as u32 + left;
-            let age = if x.lang == "vi" { age } else { 0 }; // an answer is never dropped
-            match tts::decide(age, queue.len(), c.tts_queue.max_age_ms, c.tts_queue.tempo_max) {
+            let age = if x.lang == "vi" && !x.asked { age } else { 0 }; // an answer is never dropped
+            match tts::decide(age, if x.asked { 0 } else { queue.len() }, c.tts_queue.max_age_ms, c.tts_queue.tempo_max) {
                 tts::Decision::DropAudioKeepSub => { s.log(format!("voice {} dropped, age {age}ms", x.id)); s.edit(|t| if t.id == x.id { t.skipped = true }); }
                 tts::Decision::Speak { .. } if x.lang != "vi" => match foreign(&x.text, &x.lang) {
                     Ok(a) => { s.log(format!("reply {} in {}, {} ms of sound", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); }
                     Err(e) => { s.log(format!("reply voice: {e}")); s.edit(|t| { t.vi.clear(); t.status = e }); }
                 },
                 tts::Decision::Speak { tempo } => {
-                    let name = s.prefs.lock().unwrap().voice.clone(); let v = c.tts_voice.voices.iter().find(|v| v.name == name).unwrap();
+                    let p = s.prefs.lock().unwrap().clone(); let all = &c.tts_voice.voices; let mut n = all.iter().position(|v| v.name == p.voice).unwrap();
+                    if let (true, Some((who, man))) = (p.match_voices, x.who) {
+                        let male: Vec<_> = all.iter().map(|v| v.precision.is_none_or(|q| q == c.tts_voice.precision).then_some(v.gender == config::Gender::Male)).collect();
+                        n = cast.voice(&male, n, who, man);
+                    }
+                    let v = &all[n];
+                    // Behind already: a slow reader goes at least as fast as the others, within the same limit.
+                    let tempo = if age > 1200 { (tempo * (240.0 / v.pace.unwrap_or(240) as f32).max(1.0)).min(c.tts_queue.tempo_max) } else { tempo };
                     let prec = match v.precision.unwrap_or(c.tts_voice.precision) { config::Precision::Int8 => "int8", config::Precision::Fp32 => "fp32" };
-                    s.log(format!("voice {} start, age {age}ms, tempo {tempo:.2}, waiting {}", x.id, queue.len()));
+                    s.log(format!("voice {} start, age {age}ms, tempo {tempo:.2}, waiting {}, {}", x.id, queue.len(), v.name));
                     writeln!(stdin, "{}", serde_json::json!({"id": x.id as u32, "text": x.text, "voice": v.name, "precision": prec}))?; stdin.flush()?;
                     now = Some((x, Tempo::new(tempo), false));
                 }

@@ -17,7 +17,8 @@ def tree(a, b, skip=()):
 # The app
 for f in ("runtime.toml", "glass.tokens.toml"): put(f"{R}/{f}", f)
 put(f"{R}/target/release/glosslens.exe", "glosslens.exe"); tree(f"{R}/assets", "assets"); tree(f"{R}/terminology", "terminology")
-for f in ("speech.py", "tts.py", "subtitle.py"): put(f"{R}/workers/{f}", f"workers/{f}")
+for f in ("model_fp16.onnx", "model_fp16.onnx_data"): put(f"{R}/models/diar/{f}", f"models/diar/{f}")
+for f in ("speech.py", "tts.py", "subtitle.py", "mt.py", "clause.py", "diar.py", "lens.py"): put(f"{R}/workers/{f}", f"workers/{f}")
 # Python without the parts only developers use, and only the packages that load while the workers run
 for f in ("python.exe", "python3.dll", "python312.dll", "vcruntime140.dll", "vcruntime140_1.dll", "LICENSE.txt"): put(f"{PY}/{f}", f"python/{f}")
 for f in ("msvcp140.dll", "msvcp140_1.dll"): put(f"{os.environ['SystemRoot']}/System32/{f}", f"python/{f}")

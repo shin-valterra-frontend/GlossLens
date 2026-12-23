@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 # Windows' own copies: Git brings a tar that takes D: for a computer name.
 $Tar = "$env:SystemRoot\System32\tar.exe"; $Curl = "$env:SystemRoot\System32\curl.exe"
 $R = $PSScriptRoot; Set-Location -LiteralPath $R; $T = Join-Path $R 'tai-ve'; New-Item -ItemType Directory -Force $T | Out-Null
-$OllamaVer = 'v0.40.25'; $OllamaSha = '200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1'; $Mt = 'gemma4:12b'
+$OllamaVer = 'v0.40.25'; $OllamaSha = '200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1'; $Mt = 'gemma4:12b'; $Small = 'glosslens-index'
 
 function Stop-With($m) { Write-Host "`n$m" -ForegroundColor Yellow; exit 1 }
 function Step($n, $m) { Write-Host "`n[$n/7] $m" -ForegroundColor Cyan }
@@ -20,7 +20,8 @@ Write-Host 'GLOSSLENS - cài đặt' -ForegroundColor Cyan
 if ([Environment]::OSVersion.Version.Build -lt 22000) { Stop-With 'App cần Windows 11.' }
 $gb = 0; try { $gb = [math]::Round((& nvidia-smi.exe --query-gpu=memory.total --format=csv,noheader,nounits | Measure-Object -Maximum).Maximum / 1024) } catch {}
 if (-not $gb) { Stop-With 'Không thấy card NVIDIA. Phần nghe của app cần card NVIDIA với driver mới.' }
-if ($gb -lt 12) { Write-Host "Card có $gb GB bộ nhớ. App cần khoảng 12 GB, ít hơn thì dịch sẽ chậm." -ForegroundColor Yellow } else { Write-Host "Card NVIDIA ${gb} GB: đủ dùng." }
+# Same limit as tier() in workers/mt.py.
+if ($gb -lt 11) { Write-Host "Card có $gb GB bộ nhớ: dùng model dịch nhỏ (Index-Translate 2B) để vẫn kịp tiếng." -ForegroundColor Yellow } else { Write-Host "Card NVIDIA ${gb} GB: đủ dùng." }
 $free = [math]::Round((Get-Item -LiteralPath $R).PSDrive.Free / 1GB)
 if ($free -lt 22 -and -not (Test-Path "$R\models\ollama\manifests")) { Stop-With "Ổ đĩa còn $free GB, cần khoảng 22 GB lúc cài (15 GB sau khi xong)." }
 if (-not $Yes) { if ((Read-Host 'Sẽ tải khoảng 14 GB từ python.org (NuGet), PyPI, Hugging Face và Ollama vào thư mục này. Tiếp tục? (c/k)') -notmatch '^[cCyY]') { Stop-With 'Đã dừng.' } }
@@ -47,7 +48,7 @@ if (-not (Test-Path "$R\cuda\cublas64_12.dll")) {
 }
 
 Step 4 'Model nghe (Whisper) và giọng đọc (VieNeu), 2,4 GB'
-Run $py "$R\tools\get_models.py"
+Run $py "$R\tools\get_models.py" $(if ($gb -lt 11) { 'small' } else { 'big' })
 
 Step 5 'Ollama, trình chạy model dịch (1,8 GB)'
 if (-not (Test-Path "$R\ollama\ollama.exe")) {
@@ -55,10 +56,10 @@ if (-not (Test-Path "$R\ollama\ollama.exe")) {
     New-Item -ItemType Directory -Force "$T\ollama" | Out-Null; Run $Tar -xf "$T\ollama.zip" -C "$T\ollama"; Move-Item -LiteralPath "$T\ollama" "$R\ollama"
 }
 
-Step 6 "Model dịch $Mt (8 GB)"
+Step 6 $(if ($gb -lt 11) { 'Model dịch nhỏ' } else { "Model dịch $Mt (8 GB)" })
 $env:OLLAMA_HOST = '127.0.0.1:11539'; $env:OLLAMA_MODELS = "$R\models\ollama"
 $srv = Start-Process "$R\ollama\ollama.exe" serve -WindowStyle Hidden -PassThru
-try { Start-Sleep 4; Run "$R\ollama\ollama.exe" pull $Mt } finally { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue }
+try { Start-Sleep 4; if ($gb -lt 11) { Run "$R\ollama\ollama.exe" create $Small -f "$R\models\index.mf" } else { Run "$R\ollama\ollama.exe" pull $Mt } } finally { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue }
 
 if (-not (Test-Path "$R\bin\glosslens.exe")) {
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { Stop-With 'Thiếu bin\glosslens.exe. Cài Rust (rustup.rs) rồi chạy lại để tự build.' }

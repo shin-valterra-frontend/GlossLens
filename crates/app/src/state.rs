@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use winit::event_loop::EventLoopProxy;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Wake { Redraw, /** a new picture of the desktop */ Glass, Panel, Toggle, Source, Mode(u8), Duck, Quit }
+pub enum Wake { Redraw, /** a new picture of the desktop */ Glass, Panel, Toggle, Source, Mode(u8), Duck, /** between listening and reading */ Reading, Quit }
 
 /// 0 subtitles only, 1 subtitles and voice, 2 voice with the original silenced.
 pub const SUB: u8 = 0; pub const VOICE: u8 = 1; pub const SILENT: u8 = 2;
@@ -22,6 +22,7 @@ pub struct Shared {
     pub sampling: AtomicBool, /** said once per run that Vietnamese sound is not read out again */ pub told: AtomicBool,
     pub prefs: Mutex<config::Prefs>,
     pub text: Mutex<Text>,
+    pub modes: crate::mode::ModeController, /** what lies under the glass, translated */ pub patches: Mutex<Vec<crate::read::Patch>>,
     /// Subtitle screens still to be shown, oldest first.
     pub cues: Mutex<VecDeque<(u64, String)>>,
     /// Session gain commands with their times, so that captured sound is undone with the gain it was heard at.
@@ -59,7 +60,7 @@ impl Shared {
         let mut prefs = config::Prefs::load(&root.join("data/user_prefs.toml"));
         if !cfg.tts_voice.voices.iter().any(|v| v.name == prefs.voice) { prefs.voice = cfg.tts_voice.default.clone(); }
         Self { loud: prefs.loud.into(), prefs: Mutex::new(prefs), sampling: false.into(), told: false.into(), root, cfg, proxy, on: false.into(), mic: false.into(), mode: VOICE.into(), deep: false.into(), quit: false.into(), asr_ready: false.into(),
-            speaking: false.into(), text: Default::default(), cues: Default::default(), gains: Mutex::new([(Instant::now(), 1.0)].into()), spoke_at: Mutex::new(None), heard_at: Mutex::new(None), tried_at: Mutex::new(None), log, start: Instant::now() }
+            speaking: false.into(), text: Default::default(), modes: Default::default(), patches: Default::default(), cues: Default::default(), gains: Mutex::new([(Instant::now(), 1.0)].into()), spoke_at: Mutex::new(None), heard_at: Mutex::new(None), tried_at: Mutex::new(None), log, start: Instant::now() }
     }
     pub fn log(&self, s: impl AsRef<str>) {
         use std::io::Write;
@@ -94,7 +95,7 @@ impl Shared {
     pub fn live_file(&self) -> PathBuf { self.root.join("data/live.json") }
     /// Tells the speech worker which way to translate.
     pub fn write_live(&self) {
-        let j = serde_json::json!({ "mic": self.mic.load(Relaxed), "reply": self.prefs.lock().unwrap().reply });
+        let j = serde_json::json!({ "mic": self.mic.load(Relaxed), "reading": self.modes.reading(), "reply": self.prefs.lock().unwrap().reply });
         let _ = std::fs::write(self.live_file(), j.to_string());
     }
     pub fn save_prefs(&self) { self.prefs.lock().unwrap().save(&self.root.join("data/user_prefs.toml")); }

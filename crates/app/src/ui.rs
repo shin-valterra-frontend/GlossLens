@@ -1,7 +1,8 @@
 //! The floating window. The subtitle card can be dragged and resized; a row of buttons sits above it and a
 //! gallery opens from there. The window is larger than what it shows: empty parts are transparent and let clicks through.
-use crate::{speak::Say, state::*, sys::{self, Point}};
+use crate::{read::{Page, Patch, REACH}, speak::Say, state::*, sys::{self, Point}};
 use glass_tokens::{Back, Rgba, Tokens};
+use lens::scan::{fingerprint, News, Watcher};
 use overlay::{button::*, live::*, render::*, text::Font};
 use std::collections::HashMap;
 use std::sync::{atomic::Ordering::*, mpsc::Sender, Arc};
@@ -23,10 +24,12 @@ const DOCK: Rgba = [13.0, 15.0, 20.0, 1.0];
 /// Arcs of the three knobs, from start to end: the Vietnamese voice, the original sound, the card's background.
 const ARC: [[Rgba; 2]; 3] = [[[10.0, 132.0, 255.0, 1.0], [111.0, 211.0, 255.0, 1.0]], [[16.0, 178.0, 96.0, 1.0], [94.0, 234.0, 144.0, 1.0]], [[255.0, 122.0, 26.0, 1.0], [255.0, 205.0, 70.0, 1.0]]];
 const REPLY: [(&str, &str); 5] = [("auto", "Tự động"), ("en", "Anh"), ("ja", "Nhật"), ("zh", "Trung"), ("ko", "Hàn")];
+/// Height of the strip on top of the reading glass; the page is seen and clicked through everything under it.
+const HEAD: f32 = 40.0;
 const LOUD: u8 = 0; const KEEP: u8 = 1; const TONE: u8 = 2;
 
 #[derive(Clone, PartialEq)]
-enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), Drag }
+enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Snap, Menus, /** a voice for every speaker */ Match, /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), Drag }
 /// Holding the card itself, not one of its edges.
 const MOVE: u8 = 16;
 /// Value, 0 to 100, for a pointer at this distance from a knob's middle. In the gap at the bottom it stays at the end it is at, so it cannot jump to the other.
@@ -47,7 +50,7 @@ fn mouse() -> (Point, bool) {
 }
 fn tone_name(v: i8, light: bool) -> &'static str { match v { -100 => "Tối đặc", 100 => "Sáng đặc", 0 => "Kính trong", -99..=-56 => "Tối", 56..=99 => "Sáng", _ if light => "Sáng trong", _ => "Tối trong" } }
 #[derive(Clone)]
-enum Skin { /** body colour, text opacity */ Flat(Rgba, f32), Glass(Pane) }
+enum Skin { /** body colour, text opacity */ Flat(Rgba, f32), Glass(Pane), /** a patch on a page: its colour and whether that is light, text opacity */ Patch(Rgba, bool, f32) }
 /// Sheets of glass, from the back to the front.
 #[derive(Clone, Copy, PartialEq)]
 enum Pane { Plate, /** sunk in, holds a knob */ Well, Tile, Chosen, /** in the colour of a look; true is the chosen one */ Look(usize, bool), Glow(Rgba) }
@@ -67,22 +70,22 @@ pub struct Ui {
     knob: Option<u8>, tab: u8, /** finger on the screen: its id and what it touched first */ finger: Option<(u64, u16)>, shift: bool, focus: bool,
     /// Test runs only: pictures still to take, as (value or reset, file), and when to take the next.
     steps: Vec<String>, step_at: Instant, page: Option<String>, shoot: Option<String>,
-    live: Option<Live>, live_at: Instant, access: Access, access_at: Instant,
+    page_out: Sender<Page>, watcher: Watcher, frame: u32, live: Option<Live>, live_at: Instant, access: Access, access_at: Instant,
 }
 
 impl Ui {
-    pub fn new(s: Arc<Shared>, t: Tokens, say: Sender<Say>) -> Self {
+    pub fn new(s: Arc<Shared>, t: Tokens, say: Sender<Say>, page_out: Sender<Page>) -> Self {
         Self { s, t, say, g: None, anim: HashMap::new(), hover: None, down: None, near: true, near_at: Instant::now(), through: false, panel: false, tucked: false, pressed: false,
             shoot: None, knob: None, tab: 0, finger: None, shift: false, focus: false, page: std::env::var("KD_PAGE").ok(), step_at: Instant::now() + Duration::from_millis(2500),
             // Either names split by commas, or @file with one JSON object per line (see tools/make_demo.py).
             steps: std::env::var("KD_STEPS").map(|s| match s.strip_prefix('@') { Some(f) => std::fs::read_to_string(f).unwrap().lines().rev().map(String::from).collect(), None => s.split(',').rev().map(String::from).collect() }).unwrap_or_default(),
             grip: None, dirty: None, robot: std::env::var_os("KD_EXIT").is_some() && std::env::var_os("KD_MOUSE").is_none(),
-            live: None, live_at: Instant::now() - Duration::from_secs(60), access: accessibility(), access_at: Instant::now() }
+            page_out, watcher: Watcher::default(), frame: 0, live: None, live_at: Instant::now() - Duration::from_secs(60), access: accessibility(), access_at: Instant::now() }
     }
     fn tone(&self) -> i8 { if self.access.contrast { -100 } else { self.s.prefs.lock().unwrap().tone } }
     fn light(&self) -> bool { !self.access.contrast && self.s.prefs.lock().unwrap().light }
     /// The panel lies on many layers, so what is behind it has to be calmer.
-    fn blur(&self) -> f32 { let b = self.t.veil.blur_at(self.tone()); if self.panel { b.max(12.0) } else { b } }
+    fn blur(&self) -> f32 { let b = self.t.veil.blur_at(self.tone()); if self.reading() { 14.0 } else if self.panel { b.max(12.0) } else { b } }
     fn solid(&self) -> bool { self.tone().abs() == 100 }
     fn set_tone(&mut self, v: i8) {
         let mut p = self.s.prefs.lock().unwrap(); if p.tone == v { return; } p.tone = v; p.light = self.t.veil.light_at(v, p.light); drop(p);
@@ -103,28 +106,42 @@ impl Ui {
     }
     /// Colour of a look, and of the letters on it.
     fn tint(&self, i: usize) -> (Rgba, f32) { let l = &self.t.look[i]; match l.back { Back::Light => ([222.0, 234.0, 250.0, 1.0], 16.0), Back::Solid => ([78.0, 81.0, 92.0, 1.0], 255.0), Back::Dark => ([l.tint[0] * 0.8, l.tint[1] * 0.8, l.tint[2] * 0.8, 1.0], 255.0) } }
-    fn controls(&self) -> bool { self.panel || self.grip.is_some() || !self.s.on.load(Relaxed) || self.near || self.near_at.elapsed() < Duration::from_secs(3) }
+    fn reading(&self) -> bool { self.s.modes.reading() }
+    /// Size of what the user pulls at: the subtitle card, or the reading glass.
+    fn size(&self) -> (f32, f32) { let p = self.s.prefs.lock().unwrap(); if self.s.modes.reading() { p.lens } else { p.size } }
+    fn controls(&self) -> bool { self.panel || self.grip.is_some() || (!self.s.on.load(Relaxed) && !self.reading()) || self.near || self.near_at.elapsed() < Duration::from_secs(3) }
 
     /// Everything on screen, back to front. Drawing and hit testing both use this list.
     fn nodes(&self) -> Vec<Node> {
-        let p = self.s.prefs.lock().unwrap().clone(); let font = Font::from_key(&p.font); let (cw, ch) = p.size;
+        let p = self.s.prefs.lock().unwrap().clone(); let font = Font::from_key(&p.font); let reading = self.reading(); let (cw, ch) = if reading { p.lens } else { p.size };
         let (on, mic) = (self.s.on.load(Relaxed), self.s.mic.load(Relaxed)); let look = self.t.look.iter().position(|l| l.key == p.look).unwrap_or(0);
         let text = self.s.text.lock().unwrap().clone(); let show = self.controls();
         let base = Node { key: 0, rect: [0.0; 4], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: String::new(), px: 16.0, radius: 999.0, opacity: 0.94, wrap: false, font, act: None, mark: false, left: false, art: Art::None };
         let mut v = vec![];
-        if on || self.panel || self.tucked || !text.status.is_empty() {
+        if reading {
+            v.push(Node { key: 1, rect: [CX, CY, cw, ch], skin: Skin::Flat([0.0; 4], 0.0), radius: 18.0, opacity: 0.0, mark: true, ..base.clone() });
+            if p.view < 2 { self.patches(&p, &base, &mut v); }
+            if show {
+                let n = self.s.patches.lock().unwrap().iter().filter(|p| !p.vi.is_empty()).count();
+                let label = if !text.status.is_empty() { text.status.clone() } else if self.s.modes.paused.load(Relaxed) { "Đang đọc · tạm dừng".into() } else if n == 0 { "Đang đọc".into() } else { format!("Đang đọc · {n} đoạn") };
+                v.push(Node { key: 5, rect: [CX, CY, cw, HEAD], skin: Skin::Flat(DOCK, 1.0), radius: 14.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() });
+                let tiles = [(17, "Đọc to", 76.0, Act::Aloud, self.s.sampling.load(Relaxed)), (18, "Trọn đoạn", 92.0, Act::Snap, p.snap), (19, "Bỏ menu", 84.0, Act::Menus, p.skip_menus)]; let mut x = CX + cw - 8.0;
+                v.push(Node { key: 6, rect: [CX + 14.0, CY, cw - 300.0, HEAD], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 1.0), label, px: 14.0, opacity: 0.0, left: true, ..base.clone() });
+                for (key, t, w, act, on) in tiles { x -= w; v.push(Node { key, rect: [x, CY + 6.0, w, HEAD - 12.0], skin: Skin::Glass(if on { Pane::Chosen } else { Pane::Tile }), label: t.into(), px: 12.5, radius: 9.0, opacity: 1.0, art: Art::Sheet, act: Some(act), ..base.clone() }); x -= 6.0; }
+            }
+        } else if on || self.panel || self.tucked || !text.status.is_empty() {
             let idle = if !on { "Phụ đề sẽ hiện ở đây" } else { "Đang nghe" };
             let main = if !text.vi.is_empty() { text.vi.as_str() } else if text.status.is_empty() { idle } else { &text.status };
             let label = if text.skipped { format!("{main}  •") } else { main.to_string() }; // the dot marks a sentence that was not read aloud
             v.push(Node { key: 1, rect: [CX, CY, cw, ch], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label, px: overlay::text::type_size(cw, ch), radius: 26.0f32.min(ch * 0.3), opacity: 0.92, wrap: true, act: Some(Act::Drag), ..base.clone() });
-            if show {
-                v.push(Node { key: 3, rect: [CX + cw - 28.0, CY + ch - 28.0, 24.0, 24.0], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 0.72), label: "◢".into(), px: 13.0, opacity: 0.0, font: Font::Segoe, ..base.clone() });
-                // Every edge and corner of the card can be pulled. The targets are as wide as Windows' own.
-                let (e, c) = (7.0, 22.0); let (l, t, rr, b) = (CX, CY, CX + cw, CY + ch);
-                for (i, (m, rect)) in [(1, [l - e, t, 2.0 * e, ch]), (4, [rr - e, t, 2.0 * e, ch]), (2, [l, t - e, cw, 2.0 * e]), (8, [l, b - e, cw, 2.0 * e]),
-                    (3, [l - e, t - e, c, c]), (6, [rr + e - c, t - e, c, c]), (9, [l - e, b + e - c, c, c]), (12, [rr + e - c, b + e - c, c, c])].into_iter().enumerate() {
-                    v.push(Node { key: 90 + i as u16, rect, skin: Skin::Flat([0.0; 4], 0.0), opacity: 0.0, act: Some(Act::Grip(m)), ..base.clone() });
-                }
+        }
+        if show && !v.is_empty() {
+            v.push(Node { key: 3, rect: [CX + cw - 28.0, CY + ch - 28.0, 24.0, 24.0], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], 0.72), label: "◢".into(), px: 13.0, opacity: 0.0, font: Font::Segoe, ..base.clone() });
+            // Every edge and corner of the card can be pulled. The targets are as wide as Windows' own.
+            let (e, c) = (7.0, 22.0); let (l, t, rr, b) = (CX, CY, CX + cw, CY + ch);
+            for (i, (m, rect)) in [(1, [l - e, t, 2.0 * e, ch]), (4, [rr - e, t, 2.0 * e, ch]), (2, [l, t - e, cw, 2.0 * e]), (8, [l, b - e, cw, 2.0 * e]),
+                (3, [l - e, t - e, c, c]), (6, [rr + e - c, t - e, c, c]), (9, [l - e, b + e - c, c, c]), (12, [rr + e - c, b + e - c, c, c])].into_iter().enumerate() {
+                v.push(Node { key: 90 + i as u16, rect, skin: Skin::Flat([0.0; 4], 0.0), opacity: 0.0, act: Some(Act::Grip(m)), ..base.clone() });
             }
         }
         if !show { return v; }
@@ -134,17 +151,18 @@ impl Ui {
         }
         // The bar: a sheet of dark glass with the buttons on it.
         let glass = |key, rect, p, radius| Node { key, rect, skin: Skin::Glass(p), radius, opacity: 1.0, art: if matches!(p, Pane::Glow(_)) { Art::Glow } else { Art::Sheet }, ..base.clone() };
-        let mut x = self.on_screen(CX + (cw - 604.0) / 2.0, 604.0);
-        v.push(Node { key: 9, rect: [x, CY - 82.0, 604.0, 62.0], skin: Skin::Flat(DOCK, 1.0), radius: 20.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() });
-        v.push(glass(8, [x, CY - 82.0, 604.0, 62.0], Pane::Plate, 20.0)); x += 10.0;
-        for (key, w, label, act) in [(10, 164.0, if on { "Tắt dịch" } else { "Bật dịch" }, Wake::Toggle), (11, 122.0, if mic { "Micro" } else { "Máy tính" }, Wake::Source),
+        let bw = if sys::CAN_READ { 736.0 } else { 604.0 }; let mut x = self.on_screen(CX + (cw - bw) / 2.0, bw);
+        v.push(Node { key: 9, rect: [x, CY - 82.0, bw, 62.0], skin: Skin::Flat(DOCK, 1.0), radius: 20.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() });
+        v.push(glass(8, [x, CY - 82.0, bw, 62.0], Pane::Plate, 20.0)); x += 10.0;
+        if sys::CAN_READ { v.push(Node { label: if reading { "Đang đọc" } else { "Đang nghe" }.into(), px: 15.5, act: Some(Act::Wake(Wake::Reading)), ..glass(16, [x, CY - 72.0, 124.0, 42.0], Pane::Tile, 12.0) }); x += 132.0; }
+        for (key, w, label, act) in [(10, 164.0, if reading { ["Đè dịch", "Song ngữ", "Gốc"][p.view as usize] } else if on { "Tắt dịch" } else { "Bật dịch" }, Wake::Toggle), (11, 122.0, if reading { if self.s.modes.paused.load(Relaxed) { "Quét tiếp" } else { "Tạm dừng" } } else if mic { "Micro" } else { "Máy tính" }, Wake::Source),
             (12, 122.0, if self.panel { "Đóng bảng" } else { "Tùy chọn" }, Wake::Panel), (14, 98.0, "Ẩn nút", Wake::Redraw), (13, 46.0, "×", Wake::Quit)] {
-            v.push(Node { label: label.into(), px: if key == 13 { 22.0 } else { 15.5 }, font: if key == 13 { Font::Segoe } else { font }, act: Some(if key == 14 { Act::Tuck } else if key == 13 && self.panel { Act::Wake(Wake::Panel) } else { Act::Wake(act) }),
+            v.push(Node { label: label.into(), px: if key == 13 { 22.0 } else { 15.5 }, font: if key == 13 { Font::Segoe } else { font }, act: Some(if key == 14 { Act::Tuck } else if reading && key == 10 { Act::View } else if reading && key == 11 { Act::Pause } else if key == 13 && self.panel { Act::Wake(Wake::Panel) } else { Act::Wake(act) }),
                 ..glass(key, [x, CY - 72.0, w, 42.0], if key == 10 { Pane::Chosen } else { Pane::Tile }, 12.0) });
             x += w + 8.0;
         }
         if self.panel {
-            let (x, y) = (self.on_screen(CX + (cw - PW) / 2.0, PW), if self.below() { CY + ch + 14.0 } else { CY - 92.0 - PH }); let at = |dx: f32, dy: f32, w: f32, h: f32| [x + dx, y + dy, w, h];
+            let (x, y) = (self.on_screen(CX + (cw - PW) / 2.0, PW), if self.below() { if reading { CY + HEAD + 8.0 } else { CY + ch + 14.0 } } else { CY - 92.0 - PH }); let at = |dx: f32, dy: f32, w: f32, h: f32| [x + dx, y + dy, w, h];
             v.push(Node { key: 20, rect: at(0.0, 0.0, PW, PH), skin: Skin::Flat(DOCK, 1.0), radius: 26.0, opacity: 0.97, act: Some(Act::Drag), ..base.clone() });
             let text = |key, r: [f32; 4], t: &str, px, a| Node { key, rect: r, skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], a), label: t.into(), px, opacity: 0.0, font: Font::BeVietnam, ..base.clone() };
             // Light behind the glass, in the colours of the knobs and of the chosen look.
@@ -171,10 +189,12 @@ impl Ui {
             for (i, t) in ["Giọng đọc", "Phông chữ", "Màu và ngôn ngữ"].into_iter().enumerate() { v.push(Node { label: t.into(), px: 13.0, act: Some(Act::Tab(i as u8)), ..glass(24 + i as u16, at(26.0, 301.0 + 39.0 * i as f32, 150.0, 35.0), if self.tab == i as u8 { Pane::Chosen } else { Pane::Tile }, 10.0) }); }
             let pane = |on| if on { Pane::Chosen } else { Pane::Tile };
             match self.tab {
-                0 => for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate() { let (dx, on) = (190.0 + 129.6 * i as f32, o.name == p.voice); let k = i as u16; use config::{Gender::*, Region::*};
-                    v.push(Node { act: Some(Act::Voice(o.name.clone())), ..glass(51 + k, at(dx, 301.0, 121.6, 113.0), pane(on), 13.0) });
-                    let busy = on && self.s.sampling.load(Relaxed); v.push(text(130 + k, at(dx, 311.0, 121.6, 30.0), if busy { "♪" } else { "▶" }, 18.0, 1.0)); v.push(Node { font, ..text(135 + k, at(dx, 345.0, 121.6, 26.0), &o.name, 15.5, 1.0) });
-                    v.push(text(145 + k, at(dx, 374.0, 121.6, 20.0), &format!("{} · {}", if o.gender == Male { "Nam" } else { "Nữ" }, match o.region { North => "miền Bắc", Central => "miền Trung", South => "miền Nam" }), 11.5, 0.95)); },
+                0 => { let place = |i: usize| at(190.0 + 93.4 * (i % 7) as f32, 301.0 + 59.5 * (i / 7) as f32, 87.4, 53.5); use config::{Gender::*, Region::*};
+                    let mut tile = |i: usize, on: bool, act, name: &str, sub: &str| { let (r, k) = (place(i), i as u16); v.push(Node { act: Some(act), ..glass(200 + k, r, pane(on), 11.0) });
+                        v.push(Node { font, ..text(220 + k, [r[0], r[1] + 6.0, r[2], 24.0], name, 13.0, 1.0) }); v.push(text(240 + k, [r[0], r[1] + 30.0, r[2], 16.0], sub, 10.0, 0.95)); };
+                    tile(0, p.match_voices, Act::Match, "Tự khớp", "mỗi người 1 giọng");
+                    for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate().take(13) { let on = o.name == p.voice; let busy = on && self.s.sampling.load(Relaxed);
+                        tile(i + 1, on, Act::Voice(o.name.clone()), &if busy { format!("♪ {}", o.name) } else { o.name.clone() }, &format!("{} · {}", if o.gender == Male { "Nam" } else { "Nữ" }, match o.region { North => "Bắc", Central => "Trung", South => "Nam bộ" })); } }
                 1 => for (i, f) in Font::ALL.iter().enumerate() { let (dx, dy) = (190.0 + 216.0 * (i % 3) as f32, 301.0 + 59.5 * (i / 3) as f32); let k = i as u16;
                     v.push(Node { act: Some(Act::Font(*f)), ..glass(41 + k, at(dx, dy, 208.0, 53.5), pane(*f == font), 12.0) });
                     v.push(Node { font: *f, ..text(130 + k, at(dx, dy + 4.0, 208.0, 28.0), "Phụ đề Việt", 18.0, 1.0) }); v.push(text(136 + k, at(dx, dy + 32.0, 208.0, 16.0), f.name(), 11.0, 0.95)); },
@@ -184,6 +204,64 @@ impl Ui {
             }
         }
         v
+    }
+
+    /// The translations, over the places of the originals. The glass under a patch blurs the original letters.
+    fn patches(&self, p: &config::Prefs, base: &Node, v: &mut Vec<Node>) {
+        let Some((o, d)) = self.g.as_ref().and_then(|g| Some((g.win.outer_position().ok()?, g.win.scale_factor() as f32))) else { return };
+        let glass: lens::Rect = [CX, CY + HEAD, p.lens.0, p.lens.1 - HEAD];
+        for (i, q) in self.s.patches.lock().unwrap().iter().enumerate().take(80) {
+            let Patch { r, room, h, back, kind, .. } = q; if q.vi.is_empty() { continue; }
+            let pad = (h / d * 0.3).clamp(3.0, 7.0); let r = [(r[0] - o.x as f32) / d - pad, (r[1] - o.y as f32) / d - pad * 0.6, r[2] / d + 2.0 * pad, r[3] / d + pad * 1.2];
+            if lens::inside(&r, &glass) < if p.snap { 0.34 } else { 0.95 } { continue; }
+            let px = (h / d * 0.94).clamp(11.0, 40.0); let room = (room / d + pad).max(r[3]);
+            // A single line may run on to the right, inside the glass: Vietnamese is often a little longer.
+            let wide = if *kind == lens::Kind::Cell || r[3] < 2.0 * px { r[2].max((q.vi.chars().count() as f32 * px * 0.56 + px).min(r[2] * 1.5).min(glass[0] + glass[2] - r[0] - 4.0)) } else { r[2] };
+            // How many lines this text takes, a little on the safe side.
+            let tall = |t: &str, px: f32| ((t.chars().count() as f32 * px * 0.55 / (wide - px * 0.7).max(px)).ceil() * px * 1.38 + 3.0).max(px * 1.4);
+            let light = back[0] * 0.3 + back[1] * 0.59 + back[2] * 0.11 > 128.0; let k = 300 + 2 * i as u16; let mut y = r[1]; let fill = [back[0], back[1], back[2], 0.93];
+            let mut put = |key, rect, t: &str, px, a| v.push(Node { key, rect, skin: Skin::Patch(fill, light, a), label: t.into(), px, radius: 5.0, opacity: 0.9, wrap: true, left: true, ..base.clone() });
+            let mut need = tall(&q.vi, px);
+            let mut px = px;
+            if p.view == 1 && *kind != lens::Kind::Cell {
+                // Both texts share the free height; both get smaller together until they fit, or the original gives way.
+                let both = |px: f32| tall(&q.src, px * 0.8) + tall(&q.vi, px); let fit = (0..=12).map(|k| px * (1.0 - 0.035 * k as f32)).find(|v| *v * 0.8 >= 9.0 && both(*v) <= room);
+                if let Some(v) = fit { px = v; let a = tall(&q.src, px * 0.8); put(k + 1, [r[0], y, wide, a], &q.src, px * 0.8, 0.6); y += a; need = tall(&q.vi, px).max(r[3] - a); }
+                else { need = need.clamp(r[3], room).max(px * 1.4); }
+            } else { need = need.clamp(r[3], room).max(px * 1.4); }
+            put(k, [r[0], y, wide, need], &q.vi, px, 1.0);
+        }
+    }
+
+    /// Looks whether the page under the glass has come to rest, and sends a picture of it to be read.
+    fn scan(&mut self) {
+        if !self.reading() || self.s.modes.paused.load(Relaxed) || self.grip.is_some() { return; }
+        let (Some(l), Some(g)) = (&self.live, &self.g) else { return }; let Ok(o) = g.win.outer_position() else { return }; let d = g.win.scale_factor() as f32;
+        let p = self.s.prefs.lock().unwrap().clone(); let f = |v: f32| (v * d).round() as i32; let glass = [o.x + f(CX), o.y + f(CY + HEAD), f(p.lens.0), f(p.lens.1 - HEAD)];
+        let shot = l.shot.lock().unwrap(); let n = l.frames(); let clip = |a: Area, b: Area| { let (x, y) = (a[0].max(b[0]), a[1].max(b[1])); [x, y, (a[0] + a[2]).min(b[0] + b[2]) - x, (a[1] + a[3]).min(b[1] + b[3]) - y] };
+        let seen = clip(glass, shot.area); if seen[2] < 40 || seen[3] < 20 { return; }
+        let print = if n != self.frame { self.frame = n; fingerprint(&shot.px, shot.area, seen) } else { None };
+        match self.watcher.look(seen, print, Instant::now()) {
+            News::None => {}
+            News::Turned => { self.s.patches.lock().unwrap().clear(); g.win.request_redraw(); }
+            News::Read => {
+                let (rx, ry) = if p.snap { (f(REACH.0), f(REACH.1)) } else { (0, 0) }; let a = clip([glass[0] - rx, glass[1] - ry, glass[2] + 2 * rx, glass[3] + 2 * ry], shot.area);
+                let (x, y) = ((a[0] - shot.area[0]) as usize, (a[1] - shot.area[1]) as usize); let mut px = Vec::with_capacity((a[2] * a[3] * 4) as usize);
+                for r in y..y + a[3] as usize { let i = (r * shot.area[2] as usize + x) * 4; px.extend_from_slice(&shot.px[i..i + a[2] as usize * 4]); }
+                let _ = self.page_out.send(Page { px, area: a, glass });
+            }
+        }
+    }
+
+    /// Goes between listening and reading. Each has its own size and place.
+    fn change_mode(&mut self) {
+        if !sys::CAN_READ { return; }
+        let reading = self.s.modes.switch(&self.s); self.watcher.again(); self.tucked = false; self.near_at = Instant::now(); self.dirty = Some(Instant::now());
+        let Some(g) = &self.g else { return }; let win = g.win.clone(); let d = win.scale_factor() as f32; let p = self.s.prefs.lock().unwrap().clone(); let Ok(o) = win.outer_position() else { return };
+        let now = (o.x + (CX * d) as i32, o.y + (CY * d) as i32); let mut c = if reading { p.lens_at.unwrap_or(now) } else { p.card.unwrap_or(now) };
+        if let (true, Some(m)) = (reading, win.current_monitor()) { let (q, z) = (m.position(), m.size());      // all of it on the screen, with the buttons above it
+            c.0 = c.0.min(q.x + z.width as i32 - (p.lens.0 * d) as i32 - 8).max(q.x + 8); c.1 = c.1.min(q.y + z.height as i32 - (p.lens.1 * d) as i32 - 56).max(q.y + (90.0 * d) as i32); }
+        win.set_outer_position(PhysicalPosition::new(c.0 - (CX * d) as i32, c.1 - (CY * d) as i32));
     }
 
     /// Moves something wider than the card sideways until it is inside the window and on the monitor.
@@ -204,8 +282,10 @@ impl Ui {
     /// Desktop rectangle behind everything that is showing, with room for the blur.
     fn area(&self, nodes: &[Node]) -> Option<Area> {
         let win = &self.g.as_ref()?.win; let (o, d) = (win.outer_position().ok()?, win.scale_factor() as f32); let f = |v: f32| (v * d) as i32;
-        let b = nodes.iter().fold(None, |b: Option<[f32; 4]>, n| { let r = n.rect; let e = [r[0], r[1], r[0] + r[2], r[1] + r[3]];
+        let near = nodes.iter().filter(|n| n.key < 300);        // patches lie inside what is captured for them anyway
+        let b = near.fold(None, |b: Option<[f32; 4]>, n| { let r = n.rect; let e = [r[0], r[1], r[0] + r[2], r[1] + r[3]];
             Some(b.map_or(e, |b| [b[0].min(e[0]), b[1].min(e[1]), b[2].max(e[2]), b[3].max(e[3])])) })?;
+        let b = if self.reading() { let (w, h) = self.size(); [b[0].min(CX - REACH.0), b[1].min(CY + HEAD - REACH.1), b[2].max(CX + w + REACH.0), b[3].max(CY + h + REACH.1)] } else { b };
         Some([o.x + f(b[0] - 40.0), o.y + f(b[1] - 40.0), f(b[2] - b[0] + 80.0), f(b[3] - b[1] + 80.0)])
     }
 
@@ -215,7 +295,7 @@ impl Ui {
     /// Starts, moves or stops the capture so that it runs only while there is glass to show.
     fn watch_desktop(&mut self) {
         if self.access_at.elapsed() > Duration::from_secs(5) { self.access_at = Instant::now(); let a = accessibility(); if a != self.access { self.access = a; if let Some(g) = &self.g { g.win.request_redraw(); } } }
-        let want = (!self.solid() || self.panel) && !self.access.contrast && self.page.is_none() && std::env::var_os("KD_NOGLASS").is_none();
+        let want = (!self.solid() || self.panel || self.reading()) && (!self.access.contrast || self.reading()) && self.page.is_none() && std::env::var_os("KD_NOGLASS").is_none();
         let area = if want { self.area(&self.nodes()) } else { None };
         let Some(a) = area else { if self.live.take().is_some() { self.s.log("glass off"); self.live_at = Instant::now() - Duration::from_secs(60); self.resize(); } return };
         if self.live.as_ref().is_some_and(|l| l.follow(a)) { return; }
@@ -257,6 +337,8 @@ impl Ui {
                 let two = if let Act::Knob(k) = n.act.clone().unwrap_or(Act::Drag) { ARC[k as usize] } else { [[0.0; 4]; 2] };
                 (b, Style { fill, border: if empty { [0.0; 4] } else { [rim[0], rim[1], rim[2], edge] }, top: two[0], bottom: two[1], shadow: [0.0, 0.0, 0.0, if deep { 0.30 } else { 0.0 }],
                     label: [ink[0], ink[1], ink[2], if light { 1.0 - (1.0 - a) * 0.4 } else { *a }], shadow_y: 4.0, shadow_blur: 20.0, scale: 1.0, text_shadow: if light { -halo } else { halo }, depth: 0.0, sink: 0.0 }) }
+            Skin::Patch(fill, light, a) => { let ink = if *light { [22.0, 24.0, 28.0] } else { [250.0, 250.0, 252.0] }; b.text_shadow.y = 0.0;
+                (b, Style { fill: *fill, border: [56.0, 225.0, 255.0, 0.35], top: [0.0; 4], bottom: [0.0; 4], shadow: [0.0; 4], label: [ink[0], ink[1], ink[2], *a], shadow_y: 0.0, shadow_blur: 0.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }) }
             Skin::Glass(p) => {
                 let (hot, held) = (n.act.is_some() && self.hover == Some(n.key), self.down == Some(n.key)); b.text_shadow.y = 0.0; let w = |a: f32| [255.0, 255.0, 255.0, a]; let k = |a: f32| [0.0, 0.0, 0.0, a];
                 let now = self.t.look.iter().position(|l| l.key == self.s.prefs.lock().unwrap().look).unwrap_or(0);
@@ -275,6 +357,17 @@ impl Ui {
         let s = self.s.clone();
         match a {
             Act::Wake(Wake::Quit) => { s.log("quit"); s.save_prefs(); if let Some(g) = &self.g { g.win.set_visible(false); } return el.exit(); }
+            Act::Wake(Wake::Reading) => self.change_mode(),
+            Act::Pause => { let p = !s.modes.paused.fetch_xor(true, Relaxed); s.log(format!("paused={p}")); if !p { self.watcher.again(); } self.near_at = Instant::now(); }
+            Act::View => { let mut p = s.prefs.lock().unwrap(); p.view = (p.view + 1) % 3; s.log(format!("view={}", p.view)); self.dirty = Some(Instant::now()); }
+            Act::Snap => { let mut p = s.prefs.lock().unwrap(); p.snap = !p.snap; self.dirty = Some(Instant::now()); self.watcher.again(); }
+            Act::Menus => { let mut p = s.prefs.lock().unwrap(); p.skip_menus = !p.skip_menus; self.dirty = Some(Instant::now()); self.watcher.again(); }
+            Act::Match => { let mut p = s.prefs.lock().unwrap(); p.match_voices = !p.match_voices; s.log(format!("match={}", p.match_voices)); self.dirty = Some(Instant::now()); }
+            Act::Aloud => if s.sampling.load(Relaxed) { s.sampling.store(false, Relaxed); } else {
+                let all: Vec<String> = s.patches.lock().unwrap().iter().filter(|p| !p.vi.is_empty() && p.kind != lens::Kind::Cell).map(|p| p.vi.clone()).collect();
+                if !all.is_empty() { s.sampling.store(true, Relaxed); for t in all { let _ = self.say.send(Say::asked(t)); } } },
+            Act::Wake(Wake::Toggle) if s.modes.reading() => return self.act(el, Act::Pause),
+            Act::Wake(Wake::Source | Wake::Mode(_) | Wake::Duck) if s.modes.reading() => {}
             Act::Wake(Wake::Toggle) => {
                 let on = !s.on.fetch_xor(true, Relaxed); s.told.store(false, Relaxed); s.cues.lock().unwrap().clear(); s.log(format!("on={on}")); self.near_at = Instant::now();
                 s.edit(|t| *t = Text { status: if on && !s.asr_ready.load(Relaxed) { "Đang mở model, chờ khoảng 30 giây.\nLần đầu trên máy mới có thể mất vài phút.".into() } else { String::new() }, ..Default::default() });
@@ -295,7 +388,7 @@ impl Ui {
             Act::Reply(r) => { s.prefs.lock().unwrap().reply = r.into(); s.write_live(); self.dirty = Some(Instant::now()); }
             Act::Voice(v) => {
                 s.prefs.lock().unwrap().voice = v.clone(); self.dirty = Some(Instant::now()); s.sampling.store(true, Relaxed);
-                let _ = self.say.send(Say { id: u32::MAX as u64, text: format!("Xin chào, tôi là {v}."), end: Instant::now(), lang: "vi".into() });
+                let _ = self.say.send(Say::asked(format!("Xin chào, tôi là {v}.")));
             }
         }
         if let Some(g) = &self.g { g.win.request_redraw(); }
@@ -312,7 +405,7 @@ impl Ui {
         self.refresh_glass(); let calm = !self.access.motion; let op = if self.glassy() || self.solid() { 1.0 } else { 0.0 }; let nodes = self.nodes(); let now = Instant::now(); let mut moving = false;
         let ready: Vec<_> = nodes.into_iter().map(|n| {
             let (b, to) = self.style_of(&n);
-            let st = if !matches!(n.skin, Skin::Flat(..)) {
+            let st = if matches!(n.skin, Skin::Glass(..)) {
                 let a = self.anim.entry(n.key).or_insert(Anim { from: to, to, t0: now }); let ms = |a: &Anim| (now - a.t0).as_secs_f32() * 1000.0;
                 if a.to != to { a.from = transition(&b, a.from, a.to, ms(a), calm); a.to = to; a.t0 = now; }
                 moving |= ms(a) < b.transition_ms as f32 && !calm; transition(&b, a.from, a.to, ms(a), calm)
@@ -358,8 +451,9 @@ impl Ui {
         self.shoot = v["name"].as_str().map(String::from); if let Some(g) = &self.g { g.win.request_redraw(); }
     }
     fn set_size(&mut self, w: f32, h: f32) {
-        let z = config::card_size(w.round(), h.round()); let mut p = self.s.prefs.lock().unwrap();
-        if p.size != z { p.size = z; self.dirty = Some(Instant::now()); if let Some(g) = &self.g { g.win.request_redraw(); } }
+        let reading = self.reading(); let z = if reading { config::lens_size(w.round(), h.round()) } else { config::card_size(w.round(), h.round()) }; let mut p = self.s.prefs.lock().unwrap();
+        let now = if reading { &mut p.lens } else { &mut p.size };
+        if *now != z { *now = z; self.dirty = Some(Instant::now()); if let Some(g) = &self.g { g.win.request_redraw(); } }
     }
     /// Pulls the held edges to the pointer. The opposite edges stay where they are, so for left and top the window moves along.
     fn pull(&mut self, p: Point) {
@@ -367,7 +461,7 @@ impl Ui {
         let (dx, dy) = ((p.x - a.x) as f32 / d, (p.y - a.y) as f32 / d);
         if m == MOVE { win.set_outer_position(PhysicalPosition::new(o.x + p.x - a.x, o.y + p.y - a.y)); return; }
         self.set_size(w + if m & 4 != 0 { dx } else if m & 1 != 0 { -dx } else { 0.0 }, h + if m & 8 != 0 { dy } else if m & 2 != 0 { -dy } else { 0.0 });
-        let z = self.s.prefs.lock().unwrap().size;
+        let z = self.size();
         let to = PhysicalPosition::new(o.x + if m & 1 != 0 { ((w - z.0) * d).round() as i32 } else { 0 }, o.y + if m & 2 != 0 { ((h - z.1) * d).round() as i32 } else { 0 });
         if m & 3 != 0 && win.outer_position().is_ok_and(|q| q != to) { win.set_outer_position(to); }
     }
@@ -408,10 +502,10 @@ impl ApplicationHandler<Wake> for Ui {
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(16)));
         if self.dirty.is_some_and(|t| t.elapsed() > Duration::from_millis(400)) { self.dirty = None; self.s.save_prefs(); }
-        self.watch_desktop();
+        self.watch_desktop(); self.scan();
         if !self.steps.is_empty() && self.step_at < Instant::now() {
             let n = self.steps.pop().unwrap(); self.step_at = Instant::now() + Duration::from_millis(700);
-            match n.parse() { Ok(v) => self.set_tone(v), Err(_) if n.starts_with("keep") => {}
+            match n.parse() { Ok(v) => self.set_tone(v), Err(_) if n.starts_with("keep") || n.starts_with("shot") => {}
                 Err(_) if n.starts_with('{') => { self.stage(&n); self.step_at = Instant::now() + Duration::from_millis(250); return; }
                 Err(_) if n.starts_with("size_") => { let z: Vec<f32> = n.split('_').skip(1).filter_map(|v| v.parse().ok()).collect(); self.set_size(z[0], z[1]);
                     self.s.on.store(true, Relaxed); self.s.edit(|t| t.vi = "Trước đây, họ có 159 tàu,\nnhiều tàu tốt được đóng với chi phí rất lớn.".into()); } Err(_) => self.act(el, Act::Usual(TONE)) }
@@ -422,7 +516,7 @@ impl ApplicationHandler<Wake> for Ui {
         if self.grip.is_some() {
             if self.finger.is_some() { return; }
             if mouse().1 { self.pull(p); return; }
-            self.grip = None; let z = self.s.prefs.lock().unwrap().size; self.s.log(format!("card {} x {}", z.0, z.1));
+            self.grip = None; let z = self.size(); self.s.log(format!("card {} x {}", z.0, z.1));
         }
         let o = win.outer_position().unwrap_or_default(); let (x, y) = ((p.x - o.x) as f32 / d, (p.y - o.y) as f32 / d);
         if let Some(k) = self.knob {
@@ -431,7 +525,7 @@ impl ApplicationHandler<Wake> for Ui {
             return;
         }
         let inside = |r: [f32; 4], m: f32| x >= r[0] - m && x < r[0] + r[2] + m && y >= r[1] - m && y < r[1] + r[3] + m;
-        let was = self.controls(); let (cw, ch) = self.s.prefs.lock().unwrap().size;
+        let was = self.controls(); let (cw, ch) = self.size();
         let near = !self.robot && inside([CX, CY - 80.0, cw, ch + 84.0], 16.0);
         if self.near && !near { self.near_at = Instant::now(); } self.near = near;
         let hit = if self.robot { None } else { self.nodes().iter().rev().find(|n| n.act.is_some() && inside(n.rect, 0.0)).map(|n| (n.key, n.act.clone())) };
@@ -454,13 +548,13 @@ impl ApplicationHandler<Wake> for Ui {
             WindowEvent::CloseRequested => self.act(el, Act::Wake(Wake::Quit)),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => self.resize(),
             WindowEvent::Moved(o) => if let Some(g) = &self.g { let d = g.win.scale_factor() as f32;
-                self.s.prefs.lock().unwrap().card = Some((o.x + (CX * d) as i32, o.y + (CY * d) as i32)); self.dirty = Some(Instant::now()); }
+                let c = Some((o.x + (CX * d) as i32, o.y + (CY * d) as i32)); let mut p = self.s.prefs.lock().unwrap(); if self.s.modes.reading() { p.lens_at = c } else { p.card = c } drop(p); self.dirty = Some(Instant::now()); }
             WindowEvent::MouseWheel { delta, .. } if std::env::var_os("KD_MOUSE").is_none() => { let n = match delta { MouseScrollDelta::LineDelta(_, y) => y, MouseScrollDelta::PixelDelta(p) => p.y as f32 / 120.0 };
                 if let Some(k) = self.hover.filter(|h| (81..=83).contains(h)) { let k = (k - 81) as u8; let v = if k == TONE { return self.set_tone((self.tone() as f32 + n).round().clamp(-100.0, 100.0) as i8); } else { self.knob_at(k) + n * 2.0 }; return self.set_knob(k, v); }
                 if self.panel && self.hover.is_some() { return; }
-                let (w, h) = self.s.prefs.lock().unwrap().size; let k = 1.0 + n * 0.05;
+                let (w, h) = self.size(); let k = 1.0 + n * 0.05;
                 // The wheel keeps the shape; it stops when either side reaches its limit.
-                let z = config::card_size(w * k, h * k); if (z.0 - w * k).abs() < 0.5 && (z.1 - h * k).abs() < 0.5 { self.set_size(w * k, h * k); } }
+                let z = if self.reading() { config::lens_size(w * k, h * k) } else { config::card_size(w * k, h * k) }; if (z.0 - w * k).abs() < 0.5 && (z.1 - h * k).abs() < 0.5 { self.set_size(w * k, h * k); } }
             WindowEvent::ModifiersChanged(m) => self.shift = m.state().shift_key(),
             WindowEvent::Focused(f) => { self.focus = f; if let Some(g) = &self.g { g.win.request_redraw(); } }
             WindowEvent::KeyboardInput { event, .. } if self.panel && event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) => self.act(el, Act::Wake(Wake::Panel)),
@@ -482,12 +576,12 @@ impl ApplicationHandler<Wake> for Ui {
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
                 let act = self.hover.and_then(|h| self.nodes().into_iter().find(|n| n.key == h)).and_then(|n| n.act);
                 match act {
-                    Some(Act::Grip(m)) => { let o = self.g.as_ref().unwrap().win.outer_position().unwrap_or_default(); self.grip = Some((m, mouse().0, self.s.prefs.lock().unwrap().size, o)); }
+                    Some(Act::Grip(m)) => { let o = self.g.as_ref().unwrap().win.outer_position().unwrap_or_default(); self.grip = Some((m, mouse().0, self.size(), o)); }
                     Some(Act::Knob(k)) => { self.knob = Some(k); self.down = self.hover; }
                     Some(_) => self.down = self.hover,
                     // Moved here and not by Windows: with "show window contents while dragging" off, Windows would draw an outline
                     // around the whole transparent window, far larger than the card, and leave the card behind until release.
-                    None => { let o = self.g.as_ref().unwrap().win.outer_position().unwrap_or_default(); self.grip = Some((MOVE, mouse().0, self.s.prefs.lock().unwrap().size, o)); }
+                    None => { let o = self.g.as_ref().unwrap().win.outer_position().unwrap_or_default(); self.grip = Some((MOVE, mouse().0, self.size(), o)); }
                 }
                 self.g.as_ref().unwrap().win.request_redraw();
             }

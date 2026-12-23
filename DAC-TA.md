@@ -235,3 +235,22 @@ Các điểm còn lại chưa xác minh:
 - Chưa làm: bộ cài cho máy khác. Bản hiện tại cần Python, model và Ollama đã có trên máy này.
 - Núm xoay nền phụ đề (trước là thanh trượt) từ -100 (tối đặc) qua 0 (kính trong, mặc định) đến +100 (sáng đặc), thay bản 0–100%. Đảo cặp màu chữ và nền khi vượt ±15 sang phía bên kia. Khấc hút ở -100, 0, +100. Hai đầu tắt mờ và tắt đọc màn hình. Gần 0 chữ có viền. Giá trị trong `[veil]` của `glass.tokens.toml`; lưu `tone`, `light` trong `data/user_prefs.toml`. Kiểm thử: `m0/test_veil.py`.
 - Bảng tùy chọn "bàn chỉnh âm" (duyệt 23/12/2026): ba núm giọng Việt, tiếng gốc khi đọc, nền phụ đề; ba trang giọng đọc, phông chữ, màu và ngôn ngữ. Mọi nút là chữ nhật bo tròn trên nhiều lớp kính, không dùng viên thuốc. Tiếng gốc: tự động -12 dB (còn 25%), hoặc tự chỉnh 0–100%, đổi là nghe thử ngay 1,5 giây.
+
+## Bổ sung: dịch từng vế, đa giọng và chế độ Đang đọc (23/12/2026, đã duyệt)
+
+**Hai chế độ.** `ModeController` (`crates/app/src/mode.rs`) giữ một trong hai: Đang nghe hoặc Đang đọc. Đổi bằng nút trên thanh hoặc `Ctrl+Alt+R`. Sang Đang đọc thì nghe và đọc dừng ngay; sau 60 giây phần nghe trả bộ nhớ. Quay lại thì phần nghe tiếp tục như trước.
+
+**Đang nghe.**
+- Dịch từng vế: `workers/clause.py` quyết định chỗ cắt (dấu câu, dấu phẩy, từ nối), khi vế đó đã được nghe giống nhau hai lần hoặc người nói đã đi tiếp ba từ. Vế đã đọc thì không sửa lại. Điều này thay quy tắc "chỉ dịch khi câu gốc đã chốt" ở mục 4.
+- Người nói: `workers/diar.py` chạy Nemotron 3 Diarization trên CPU, tối đa 8 người, tự đếm lại sau 30 giây im lặng. Giới tính đoán theo cao độ giọng, ranh giới 165 Hz.
+- Gán giọng: `tts::Cast`. Mỗi người giữ một giọng đúng giới tính, giọng đang chọn dành cho người đầu tiên hợp giới tính. Tắt bằng ô "Tự khớp" ở trang Giọng đọc.
+- Chọn model: `tier()` trong `workers/mt.py`. Từ 11 GB bộ nhớ card dùng Gemma 4 12B, dưới mức đó dùng Index-Translate 2B; dưới 5 GB dùng thêm Whisper small. Nếu bản lớn dịch chậm hơn 0,9 giây mỗi vế thì lần mở sau tự xuống bản nhỏ.
+- Bắt kịp: giọng tăng tốc từ lúc trễ 1,5 giây, giọng đọc chậm được tăng trước, trần vẫn 1,25 lần. Các vế đang chờ của cùng một người được đọc liền.
+
+**Đang đọc** (chỉ Windows).
+- `crates/lens` đọc chữ bằng bộ nhận chữ của Windows, gom dòng thành khối, phân loại tiêu đề, đoạn, danh sách, ô bảng, chú thích, và chờ kính đứng yên 250 ms.
+- `workers/lens.py` dịch từng khối và kiểm tra không mất số liệu. Bản dịch được nhớ theo nội dung, cuộn lại là hiện ngay.
+- Ba kiểu hiện: Đè dịch, Song ngữ, Gốc. Tạm dừng, Đọc to, Trọn đoạn (lấy hết đoạn văn chạy quá mép kính), Bỏ menu.
+- Giới hạn: Windows chỉ đọc được ngôn ngữ đã cài trong Cài đặt và không có tiếng Việt, nên chưa dịch được chiều Việt sang tiếng khác. Chữ Việt bị đọc sai thì app bỏ qua.
+
+**Số đo** ở `m0/KET-QUA-TOC-DO.md`, cách thử ở `docs/THU-NHANH.md`.
