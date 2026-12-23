@@ -52,10 +52,10 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 ## Chưa chốt
 
 **Chờ chủ dự án trả lời**
-1. Kiểu nhấn từ quan trọng ở chế độ Đang đọc: đậm và đổi màu, hay tô bút dạ. Đề xuất: đậm và đổi màu.
-2. Duyệt mẫu Đang đọc lần 2, mã nguồn ở [docs/mau/dang-doc-mau-2.html](mau/dang-doc-mau-2.html). Khung như khung phụ đề, thanh nền -100 tới +100, bỏ khung xanh, bản dịch thay đúng chỗ chữ gốc, tiêu đề và ý chính nổi bật. App chưa đổi theo mẫu này.
+1. Duyệt mẫu Đang đọc lần 2, mã nguồn ở [docs/mau/dang-doc-mau-2.html](mau/dang-doc-mau-2.html). Khung như khung phụ đề, thanh nền -100 tới +100, bỏ khung xanh, bản dịch thay đúng chỗ chữ gốc, tiêu đề và ý chính nổi bật. App chưa đổi theo mẫu này.
 
 **Việc còn lại, đã rõ cách làm**
+- Nhấn từ quan trọng bằng chữ đậm và đổi màu ở cả hai chế độ. Bảng màu, giới hạn số từ và viền bóng ở cuối [DAC-TA.md](../DAC-TA.md).
 - Đang đọc: thêm phông Be Vietnam Pro Regular và ExtraBold, tô lại nền lên chữ gốc, sửa "Ẩn nút" còn để lại thanh trên đầu kính.
 - Đang đọc trên Mac: dùng Vision của Apple để nhận chữ (`crates/lens/src/mac.rs` còn trống). Bộ nhận chữ của Windows chỉ có tiếng Anh trên máy phát triển.
 - Hạ tiếng gốc trên Mac, xem phần process tap ở trên.
@@ -71,6 +71,7 @@ Thử theo thứ tự, vì bước sau cần bước trước:
 - Tên GlossLens, giấy phép MIT, repo công khai. Commit dùng địa chỉ noreply của GitHub, không đưa email hay tên thật vào repo.
 - Giao diện: bảng "bàn chỉnh âm" ba núm trên nhiều lớp kính, mọi nút là chữ nhật bo tròn, không dùng viên thuốc. Thiết kế mới phải đưa mẫu bấm được để duyệt trước khi sửa app.
 - Đang nghe và Đang đọc dùng chung một kiểu nền kính, cùng núm: -100 tối đặc, 0 kính trong, +100 sáng đặc, giá trị trong `[veil]` của `glass.tokens.toml`. Ở hai đầu, nền che kín phía sau, kể cả ảnh trong bài.
+- Từ quan trọng: chữ đậm và đổi màu, không tô bút dạ.
 - Phông thẳng, cứng cáp: Be Vietnam Pro mặc định, Montserrat, Barlow. Ba phông cũ xếp sau.
 - Giọng: chỉ thêm, không bỏ. Adam, Đức Trí, Mỹ Duyên, Trúc Ly phải còn. Kim Thanh đã bị loại.
 - Dịch và đọc theo từng vế, mỗi người nói một giọng, tự chọn model theo phần cứng.

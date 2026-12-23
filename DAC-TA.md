@@ -254,3 +254,17 @@ Các điểm còn lại chưa xác minh:
 - Giới hạn: Windows chỉ đọc được ngôn ngữ đã cài trong Cài đặt và không có tiếng Việt, nên chưa dịch được chiều Việt sang tiếng khác. Chữ Việt bị đọc sai thì app bỏ qua.
 
 **Số đo** ở `m0/KET-QUA-TOC-DO.md`, cách thử ở `docs/THU-NHANH.md`.
+
+**Nhấn từ quan trọng** (chốt 23/12/2026, chưa làm trong app). Chữ đậm và đổi màu, không tô bút dạ, dùng cho cả hai chế độ và theo cùng núm Nền phụ đề.
+
+| Nền | Chữ thường | Thực thể, thuật ngữ | Số liệu, cảnh báo, kết luận |
+|---|---|---|---|
+| Phía tối | `#F3F5F8` | `#60A5FA` | `#FBBF24` |
+| Phía sáng | `#15181E` | `#1D4ED8` | `#B45309` |
+
+- Phía tối hay sáng theo quy tắc đổi màu ±15 đang có (`light_at`). Màu nền giữ theo `[veil]` (`#0C181D` và `#F6F7F4`), gần trùng cặp `#0E1116` và `#FAF8F5` chủ dự án nêu.
+- Độ đậm 700 đến 800. Phông không có độ đậm đó thì dùng mức đậm nhất cộng viền nét 0,35 đến 0,5 px cùng màu, không kéo giãn chữ.
+- Viền bóng ngược sáng quanh chữ là bắt buộc ở kính trong. Với từ nhấn, viền phải giữ lâu hơn chữ thường, tới khoảng ±95 thay vì ±55: tính trên trang trắng sau nền tối, `#60A5FA` chỉ đạt 4,5:1 khi nền che 85%; trên trang đen sau nền sáng, `#1D4ED8` cần 86% và `#B45309` cần gần như đặc hẳn (4,7:1 ở +100).
+- Đang nghe: tối đa 1 đến 2 cụm mỗi vế (tên riêng, số liệu, từ phủ định hoặc chốt ý), không nhấn cả vế.
+- Đang đọc: chỉ số liệu, tên riêng, định nghĩa chính. Có nút bật tắt.
+- Đánh dấu để tra lại sau này, nếu cần, là tính năng ghi chú riêng, không thuộc kiểu nhấn này.
