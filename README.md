@@ -1,7 +1,7 @@
 <p align="right"><b>English</b> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 <h1 align="center"><img src="assets/glosslens.png" alt="GlossLens logo" width="88"><br>GlossLens</h1>
-<p align="center"><b>Hear any language on your PC. Read and listen in Vietnamese, seconds later.</b></p>
+<p align="center"><b>Foreign audio on your PC. Vietnamese subtitles and voice, seconds later.</b></p>
 <p align="center"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"> <img alt="Platform: Windows 11" src="https://img.shields.io/badge/platform-Windows%2011-0078D4"> <img alt="Runs locally" src="https://img.shields.io/badge/runs-100%25%20locally-2ea44f"> <img alt="Interface in 11 languages" src="https://img.shields.io/badge/interface-11%20languages-8250df"></p>
 <p align="center"><img src="docs/hero.gif" width="860" alt="An English narrator talks over a film; Vietnamese subtitles appear on a clear glass card at the bottom of the screen"></p>
 <p align="center"><a href="#quick-start"><b>Install with one command</b></a> · <a href="#see-it-in-motion"><b>Watch the 22-second demo</b></a> · <a href="#build-from-source"><b>Build from source</b></a></p>

@@ -10,7 +10,11 @@
 
 ## Trang giới thiệu trên GitHub
 
-Theo skill `github-trinh-bay-ma-nguon`: điểm khác biệt, rồi bằng chứng, rồi lời mời dùng thử.
+Trước khi đẩy lên GitHub hoặc sửa README, chạy /github-trinh-bay-ma-nguon và làm theo skill.
+
+- Dự án: GlossLens, app Windows 11 dịch tiếng nước ngoài sang phụ đề và giọng đọc tiếng Việt ngay trên máy. Bản cho Mac đang thử.
+- Người dùng chính: người Việt xem video, livestream và họp bằng tiếng nước ngoài. Người dùng phụ: đọc báo nước ngoài; nói chuyện hai chiều qua micro.
+- Sản phẩm người ta đang dùng thay: phụ đề trực tiếp của Windows (Live Captions), LiveCaptions Translator.
 
 - `README.md` tiếng Anh và `README.vi.md` tiếng Việt cùng nội dung, cùng thứ tự; sửa một bản thì sửa cả bản kia.
 - Số đo phải kèm máy đo, bài thử, số lần chạy. Chưa đo thật thì ghi rõ là chưa đo, không điền số đoán.
