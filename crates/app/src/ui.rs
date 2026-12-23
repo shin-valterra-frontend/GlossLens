@@ -178,20 +178,23 @@ impl Ui {
             if reading {
                 let tx = CX + cw + 16.0; let k = ((self.tone() as f32 + 100.0) / 200.0).clamp(0.0, 1.0);
                 // Shown for five seconds after it was last touched, then it fades out; hovering brings it back, fading in.
-                let now = Instant::now(); let dt = (now - self.slider_seen.get()).as_secs_f32().min(0.1); self.slider_seen.set(now);
+                let now = Instant::now(); let gap = (now - self.slider_seen.get()).as_secs_f32(); let dt = gap.min(0.1); self.slider_seen.set(now);
+                // Coming back to the reading glass after a pause counts as a touch: the slider shows for five seconds again.
+                if gap > 1.0 { self.slider_at.set(now); }
                 let target = if self.slider || self.slider_at.get().elapsed() < Duration::from_secs(5) { 1.0 } else { 0.0 };
                 let a = self.slider_a.get(); let a = if (a - target).abs() < 0.02 { target } else { a + (target - a) * (dt / 0.25).min(1.0) }; self.slider_a.set(a);
-                if a != target { if let Some(g) = &self.g { g.win.request_redraw(); } }
-                let sa = a;
+                if a != target { if let Some(g) = &self.g { g.win.request_redraw(); } }                let sa = a;
                 // Reference style: a dark rail, a bright gradient filled up to a glossy round thumb.
                 let ky = CY + ch * (1.0 - k);
                 let raw = |key: u16, r: [f32; 4], fill: Rgba, border: Rgba, top: Rgba, bottom: Rgba, shadow: Rgba, blur: f32, radius: f32, act: Option<Act>| Node { key, rect: r, skin: Skin::Raw(Style { fill, border, top, bottom, shadow, label: [0.0; 4], shadow_y: 2.0, shadow_blur: blur, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }), radius, opacity: sa, act, ..base.clone() };
-                v.push(raw(70, [tx, CY, 22.0, ch], [16.0, 16.0, 20.0, 1.0], [255.0, 255.0, 255.0, 0.10], [0.0; 4], [0.0; 4], [0.0, 0.0, 0.0, 0.5], 6.0, 11.0, Some(Act::Tone)));
-                v.push(raw(75, [tx + 5.0, ky, 12.0, CY + ch - ky], [60.0, 150.0, 255.0, 1.0], [0.0; 4], [0.0; 4], [0.0; 4], [60.0, 150.0, 255.0, 0.8], 10.0, 6.0, None));
+                // The same liquid glass as the buttons: a sunk well for the rail, a bright sheet for the part already run, a glass tile for the thumb.
+                let gl = |key: u16, r: [f32; 4], p: Pane, radius: f32, act: Option<Act>| Node { key, rect: r, skin: Skin::Glass(p), label: String::new(), px: 12.0, radius, opacity: sa, art: Art::Sheet, act, ..base.clone() };
+                v.push(gl(70, [tx, CY, 22.0, ch], Pane::Well, 11.0, Some(Act::Tone)));
+                v.push(gl(75, [tx + 4.0, ky, 14.0, CY + ch - ky], Pane::Chosen, 7.0, None));
                 // Tick marks at -100, -50, 0, +50, +100 on the rail's left edge, and a glossy highlight on the thumb.
                 for (i, f) in [0.0f32, 0.25, 0.5, 0.75, 1.0].into_iter().enumerate() { let ty = CY + ch * f;
                     v.push(raw(76 + i as u16, [tx - 9.0, ty - 0.75, 6.0, 1.5], [200.0, 206.0, 214.0, 0.7], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 0.75, None)); }
-                v.push(raw(71, [tx - 2.0, ky - 13.0, 26.0, 26.0], [246.0, 248.0, 252.0, 0.98], [20.0, 24.0, 32.0, 0.55], [0.0; 4], [0.0; 4], [0.0, 0.0, 0.0, 0.40], 8.0, 13.0, Some(Act::Tone)));
+                v.push(gl(71, [tx - 3.0, ky - 14.0, 28.0, 28.0], Pane::Tile, 14.0, Some(Act::Tone)));
                 v.push(raw(85,[tx + 1.0, ky - 9.0, 10.0, 6.0], [255.0, 255.0, 255.0, 0.9], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], 0.0, 3.0, None));
                 for (key, y, s) in [(72, CY - 22.0, "+100"), (73, CY + ch * 0.5 - 9.0, "0"), (74, CY + ch + 4.0, "-100")] {
                     v.push(Node { key, rect: [tx - 6.0, y, 60.0, 18.0], skin: flat([0.0; 4], [0.0; 4], with(self.page_ink(&p).text, 0.9)), label: s.into(), px: 11.0, left: true, opacity: sa, ..base.clone() }); }
