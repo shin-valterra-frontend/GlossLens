@@ -155,9 +155,9 @@ impl Ui {
                 let mut head = body; head.fill = with(veil, 0.62); head.shadow = [0.0; 4];
                 if frost < 1.0 { v.push(Node { key: 5, rect: card, skin: Skin::Raw(head), radius: ROUND, opacity: 0.94, clip: Some([CX, CY, cw, HEAD]), ..base.clone() }); }
                 v.push(Node { key: 7, rect: [CX, CY, cw, HEAD], skin: Skin::Flat([0.0; 4], 0.0), opacity: 0.0, act: Some(Act::Drag), ..base.clone() });
-                let tiles = [(17, if self.aloud.is_some() { "Dừng đọc" } else { "Đọc" }, 76.0, Act::Aloud, self.aloud.is_some()), (19, "Bỏ menu", 84.0, Act::Menus, p.skip_menus), (4, "Nhấn từ", 78.0, Act::Strip, p.strip)]; let mut x = CX + cw - 14.0;
+                let tiles = [(17, if self.aloud.is_some() { "Dừng đọc" } else { "Đọc" }, 76.0, Act::Aloud, self.aloud.is_some()), (19, "Bỏ menu", 84.0, Act::Menus, p.skip_menus), (4, "Nhấn từ", 78.0, Act::Strip, p.strip)]; let mut x = CX + cw - 10.0;
                 for (key, t, w, act, on) in tiles { x -= w;
-                    v.push(Node { key, rect: [x, CY + 7.0, w, HEAD - 14.0], skin: Skin::Glass(if on { Pane::Chosen } else { Pane::Off }), label: t.into(), px: 12.5, radius: 12.0, act: Some(act), opacity: 1.0, art: Art::Sheet, ..base.clone() }); x -= 6.0; }
+                    v.push(Node { key, rect: [x, CY + 10.0, w, HEAD - 20.0], skin: Skin::Glass(if on { Pane::Chosen } else { Pane::Off }), label: t.into(), px: 12.5, radius: 12.0, act: Some(act), opacity: 1.0, art: Art::Sheet, ..base.clone() }); x -= 10.0; }
                 if x - CX > 110.0 { v.push(Node { key: 6, rect: [CX + 20.0, CY, x - CX - 24.0, HEAD], skin: flat([0.0; 4], [0.0; 4], with(ink, 1.0)), label, px: 14.0, left: true, ..pane.clone() }); }
             }
         } else if on || self.panel || self.tucked || !text.status.is_empty() {
