@@ -25,6 +25,8 @@ pub struct Shared {
     pub modes: crate::mode::ModeController, /** what lies under the glass, translated */ pub patches: Mutex<Vec<crate::read::Patch>>,
     /// Subtitle screens still to be shown, oldest first.
     pub cues: Mutex<VecDeque<(u64, String, Vec<String>)>>,
+    /// The speaker of the last speech heard: whether a man, when settled; None when unknown.
+    pub speaker: Mutex<Option<(bool, bool)>>,
     /// Session gain commands with their times, so that captured sound is undone with the gain it was heard at.
     pub gains: Mutex<VecDeque<(Instant, f32)>>,
     pub spoke_at: Mutex<Option<Instant>>, /** when a voice was last asked for by hand */ pub asked_at: Mutex<Option<Instant>>,
@@ -60,7 +62,7 @@ impl Shared {
         let mut prefs = config::Prefs::load(&root.join("data/user_prefs.toml"));
         if !cfg.tts_voice.voices.iter().any(|v| v.name == prefs.voice) { prefs.voice = cfg.tts_voice.default.clone(); }
         Self { loud: prefs.loud.into(), prefs: Mutex::new(prefs), sampling: false.into(), told: false.into(), root, cfg, proxy, on: false.into(), mic: false.into(), mode: VOICE.into(), deep: false.into(), quit: false.into(), asr_ready: false.into(),
-            speaking: false.into(), text: Default::default(), modes: Default::default(), patches: Default::default(), cues: Default::default(), gains: Mutex::new([(Instant::now(), 1.0)].into()), spoke_at: Mutex::new(None), asked_at: Mutex::new(None), heard_at: Mutex::new(None), tried_at: Mutex::new(None), log, start: Instant::now() }
+            speaking: false.into(), text: Default::default(), modes: Default::default(), patches: Default::default(), cues: Default::default(), speaker: Default::default(), gains: Mutex::new([(Instant::now(), 1.0)].into()), spoke_at: Mutex::new(None), asked_at: Mutex::new(None), heard_at: Mutex::new(None), tried_at: Mutex::new(None), log, start: Instant::now() }
     }
     pub fn log(&self, s: impl AsRef<str>) {
         use std::io::Write;

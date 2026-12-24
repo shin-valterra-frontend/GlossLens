@@ -51,6 +51,11 @@ fn mouse() -> (Point, bool) {
     sys::pointer()
 }
 /// The glass colours of the three styles: 0 the tokens' own (dark green, clear), 1 light blue, 2 warm amber. Text on each stays readable: dark on light, light on dark.
+/// The line of the speaker under the subtitle: the gender when it is settled, otherwise "Tự động". A gender that is not settled is never guessed.
+fn speaker_line(ui: &str, s: Option<(bool, bool)>) -> String {
+    let who = match s { Some((male, true)) => i18n::tr(ui, if male { "Nam" } else { "Nữ" }), _ => i18n::tr(ui, "Tự động") };
+    format!("{}: {who}", i18n::tr(ui, "Người nói"))
+}
 /// What a slot of the voice grid says about its voice: from where it comes, and when only one voice stands for it.
 fn badge(s: &voices::Slot) -> String {
     match s.availability { "piper_ready" => "Piper".into(), "single_voice_fallback" => "1 giọng".into(), "os_fallback" => format!("OS · {}", s.voice), _ => "Chưa có giọng".into() }
@@ -184,6 +189,8 @@ impl Ui {
             let main = if !text.vi.is_empty() { text.vi.clone() } else if text.status.is_empty() { i18n::tr(&p.lang, idle) } else { i18n::tr(&p.lang, &text.status) };
             let label = if text.skipped { format!("{main}  •") } else { main.to_string() }; // the dot marks a sentence that was not read aloud
             v.push(Node { key: 1, rect: [CX, CY, cw, ch], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: if text.vi.is_empty() { label } else { String::new() }, px: overlay::text::type_size(cw, ch), radius: 26.0f32.min(ch * 0.3), opacity: 0.92, wrap: true, act: Some(Act::Drag), ..base.clone() });
+            // The speaker's line, in the corner of the subtitle: listening only, in the language of the buttons.
+            if on { let sp = *self.s.speaker.lock().unwrap(); v.push(Node { key: 66, rect: [CX + 18.0, CY + 6.0, 320.0, 18.0], skin: flat([0.0; 4], [0.0; 4], with(if self.light() { emph::ON_LIGHT.text } else { [255.0; 3] }, 0.9)), label: speaker_line(&p.lang, sp), px: 11.0, left: true, opacity: 0.9, radius: 0.0, ..base.clone() }); }
             if all && !text.vi.is_empty() { let mut spans = emph::clause(&text.vi, &text.ideas, if p.sub_emphasis == emph::NONE { [false; 3] } else { p.sub_stress }); if text.skipped { spans.push((" •".into(), rich::PLAIN)); } v.push(self.subtitle(p.sub_emphasis, spans, font, [CX, CY, cw, ch], &base)); }
         }
         if show && !v.is_empty() {
@@ -852,6 +859,12 @@ mod tests {
         let l = |v: f32| { let v = v / 255.0; if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } };
         let c: Vec<f32> = (0..3).map(|i| l(255.0 + (fill[i] - 255.0) * fill[3])).collect(); 1.05 / (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] + 0.05)
     }
+    #[test]
+    fn speaker_line_names_only_a_settled_gender() {
+        assert_eq!([speaker_line("vi", Some((false, true))), speaker_line("en", Some((true, true))), speaker_line("vi", Some((true, false))), speaker_line("ja", None)],
+            ["Người nói: Nữ", "Speaker: Male", "Người nói: Tự động", "話者: 自動"]);
+    }
+
     #[test]
     fn tone_moves() {
         let k = |n, s, v| key_step(&Key::Named(n), s, v);

@@ -91,6 +91,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Vec<f32>>, say: &Sender<Say>) -> std::
                     { let mut q = s2.cues.lock().unwrap();
                       if v["same"].as_bool().unwrap_or(false) && !s2.mic.load(Relaxed) && !s2.told.swap(true, Relaxed) { q.push_back((id, "Tiếng gốc đã là tiếng Việt,\nnên app chỉ hiện chữ, không đọc lại.".into(), vec![])); }
                       if c.is_empty() { q.push_back((id, text.clone(), ideas)); } else { q.extend(c.into_iter().map(|c| (id, c, ideas.clone()))); } }
+                    *s2.speaker.lock().unwrap() = v["gender"].as_str().map(|g| (g == "male", v["sure"].as_bool().unwrap_or(false)));
                     s2.edit(|_| {});
                     // Speech that is already Vietnamese is shown but not read out again.
                     let lang = v["lang"].as_str().unwrap_or("vi").to_string(); // not "vi": an answer for the other person, always spoken
