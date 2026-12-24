@@ -99,6 +99,7 @@ const TEXT: &[Line] = &[
     ["Bản cho Mac chưa hạ được tiếng gốc", "The Mac version cannot lower the original sound yet", "Mac 版暂不能降低原声", "Mac संस्करण अभी मूल आवाज़ धीमी नहीं कर सकता", "La versión para Mac aún no baja el sonido original", "إصدار Mac لا يخفض الصوت الأصلي بعد", "La version Mac ne baisse pas encore le son original", "A versão para Mac ainda não baixa o som original", "Версия для Mac пока не приглушает исходный звук", "Mac 版は原音を下げられません", "Mac 버전은 아직 원음을 줄일 수 없습니다", "Die Mac-Version kann den Originalton noch nicht leiser stellen"],
     ["Đọc và dịch sang", "Read and translate into", "朗读并翻译成", "पढ़ें और अनुवाद करें", "Leer y traducir a", "القراءة والترجمة إلى", "Lire et traduire en", "Ler e traduzir para", "Читать и переводить на", "読み上げと翻訳の言語", "읽기 및 번역 언어", "Lesen und übersetzen in"],
     ["Tiếng Đức", "German", "德语", "जर्मन", "Alemán", "الألمانية", "Allemand", "Alemão", "Немецкий", "ドイツ語", "독일어", "Deutsch"],
+    ["Nghe", "Listen", "听", "सुनें", "Escuchar", "استماع", "Écouter", "Ouvir", "Слушать", "聞く", "듣기", "Hören"],
 ];
 fn at(lang: &str) -> usize { LANGS.iter().position(|l| l.0 == lang).unwrap_or(0) }
 /// The name of each language in the language picker, written in the language the viewer chose. Rows: the viewer's language; columns: LANGS order (vi, en, zh, hi, es, ar, fr, pt, ru, ja, ko).

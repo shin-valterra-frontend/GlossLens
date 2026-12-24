@@ -219,7 +219,7 @@ impl Ui {
         let bw = if sys::CAN_READ { 760.0 } else { 604.0 } + if reading { 0.0 } else { 106.0 }; let mut x = self.on_screen(CX + (cw - bw) / 2.0, bw);
         v.push(Node { key: 9, rect: [x, CY - 82.0, bw, 62.0], skin: Skin::Flat(DOCK, 1.0), radius: 20.0, opacity: 0.96, act: Some(Act::Drag), ..base.clone() });
         v.push(glass(8, [x, CY - 82.0, bw, 62.0], Pane::Plate, 20.0)); x += 10.0;
-        if sys::CAN_READ { for (key, w, label, on) in [(40, 70.0, "Nghe", !reading), (41, 70.0, "Đọc", reading)] { v.push(Node { label: label.into(), px: 15.5, act: Some(Act::Wake(Wake::Reading)).filter(|_| !on), ..glass(key, [x, CY - 72.0, w, 42.0], if on { Pane::Chosen } else { Pane::Off }, 12.0) }); x += w + 8.0; } }
+        if sys::CAN_READ { for (key, w, label, on) in [(40, 70.0, "Nghe", !reading), (41, 70.0, "Đọc", reading)] { v.push(Node { label: i18n::tr(&p.lang, label), px: 15.5, act: Some(Act::Wake(Wake::Reading)).filter(|_| !on), ..glass(key, [x, CY - 72.0, w, 42.0], if on { Pane::Chosen } else { Pane::Off }, 12.0) }); x += w + 8.0; } }
         for (key, w, label, act) in [(10, 164.0, if reading { ["Đè dịch", "Song ngữ", "Gốc"][p.view as usize] } else if on { "Tắt dịch" } else { "Bật dịch" }, Wake::Toggle), (11, 122.0, if reading { if self.s.modes.paused.load(Relaxed) { "Quét tiếp" } else { "Tạm dừng" } } else if mic { "Micro" } else { "Máy tính" }, Wake::Source),
             (12, 122.0, if self.panel { "Đóng bảng" } else { "Tùy chọn" }, Wake::Panel), (4, 98.0, "Nhấn từ", Wake::Redraw), (14, 98.0, "Ẩn nút", Wake::Redraw), (13, 46.0, "×", Wake::Quit)] {
             if key == 4 && reading { continue; }      // there it is on the glass itself
