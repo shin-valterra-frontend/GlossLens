@@ -138,7 +138,10 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
 const PIPER_TIMEOUT_MS: u64 = 8000;
 /// The first sentence of a new worker: the models are read from disk then.
 const PIPER_FIRST_TIMEOUT_MS: u64 = 40000;
-struct Piper { child: std::process::Child, stdin: std::process::ChildStdin, frames: Receiver<(u32, i32, Vec<f32>)>, ready: bool }
+/** `used`: the voices this worker has already spoken with; a voice loads its model at its first sentence. */
+struct Piper { child: std::process::Child, stdin: std::process::ChildStdin, frames: Receiver<(u32, i32, Vec<f32>)>, ready: bool, used: std::collections::HashSet<String> }
+/// A worker never outlives the speech loop: when the loop ends, its process tree is ended too.
+impl Drop for Piper { fn drop(&mut self) { sys::kill(&mut self.child); } }
 
 /// One sentence with a Piper voice of the registry, at 48 kHz mono. A failure or a stall stops the worker; the next sentence starts a new one.
 fn piper_sentence(s: &Arc<Shared>, piper: &mut Option<Piper>, id: u32, text: &str, voice: &str) -> Result<Vec<f32>, String> {
@@ -166,7 +169,7 @@ fn start_worker(s: &Arc<Shared>, piper: &mut Option<Piper>, start: fn(&Shared) -
     let stdin = child.stdin.take().unwrap(); let mut out = BufReader::new(child.stdout.take().unwrap());
     let (tx, frames) = channel();
     std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if tx.send(f).is_err() { break; } });
-    *piper = Some(Piper { child, stdin, frames, ready: false });
+    *piper = Some(Piper { child, stdin, frames, ready: false, used: Default::default() });
     Ok(())
 }
 
@@ -175,7 +178,9 @@ fn worker_sentence(s: &Arc<Shared>, piper: &mut Option<Piper>, start: fn(&Shared
     let r = (|| -> Result<Vec<f32>, String> {
         start_worker(s, piper, start)?;
         let p = piper.as_mut().unwrap();
-        let wait = Duration::from_millis(if p.ready { steady } else { first });
+        // The first sentence of each voice loads its model, so it gets the long wait too.
+        let wait = Duration::from_millis(if p.ready && p.used.contains(voice) { steady } else { first });
+        p.used.insert(voice.to_string());
         writeln!(p.stdin, "{}", serde_json::json!({"id": id, "text": text, "voice": voice})).map_err(|e| e.to_string())?;
         p.stdin.flush().map_err(|e| e.to_string())?;
         let mut out = Vec::new();

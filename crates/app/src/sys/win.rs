@@ -65,7 +65,12 @@ pub fn guard(root: &Path, pid: u32) {
 pub fn spawn(c: &mut Command) -> std::io::Result<Child> {
     use std::os::windows::process::CommandExt; let c = c.creation_flags(0x0800_0000 /* no console window */).spawn()?; die_with_us(&c); Ok(c)
 }
-pub fn kill(c: &mut Child) { let _ = c.kill(); }
+/// Ends the process and the processes it started (a venv's python.exe is a launcher for another): taskkill /T first, then the plain kill.
+pub fn kill(c: &mut Child) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("taskkill").args(["/PID", &c.id().to_string(), "/T", "/F"]).creation_flags(0x0800_0000).status();
+    let _ = c.kill();
+}
 
 /// Ties a worker, and whatever it starts, to this process: Windows ends them all when the app is gone, even after a crash.
 fn die_with_us(c: &Child) {

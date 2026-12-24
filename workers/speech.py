@@ -16,6 +16,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mt
+import target
 from mt import ALLOWED, MAC, NAMES, PACKED, ROOT
 if MAC: pass
 elif os.path.isdir(CUDA := os.path.join(ROOT, "cuda")):       # packaged copy
