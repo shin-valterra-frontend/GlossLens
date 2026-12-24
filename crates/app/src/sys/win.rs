@@ -81,11 +81,14 @@ fn die_with_us(c: &Child) {
 
 pub fn no_voice(language: &str) -> String { format!("Windows chưa có giọng {language}. Thêm trong Cài đặt, mục Ngôn ngữ") }
 /// Reads a sentence with a voice installed in Windows. Gives a WAV file, or nothing when there is no voice for the language.
-pub fn say(text: &str, lang: &str) -> Result<Option<Vec<u8>>, String> {
+pub fn say(text: &str, lang: &str, male: Option<bool>) -> Result<Option<Vec<u8>>, String> {
     use windows::{core::HSTRING, Media::SpeechSynthesis::*, Storage::Streams::DataReader};
     let go = || -> windows::core::Result<Option<Vec<u8>>> {
         let s = SpeechSynthesizer::new()?;
-        let Some(v) = SpeechSynthesizer::AllVoices()?.into_iter().find(|v| v.Language().is_ok_and(|l| l.to_string().starts_with(lang))) else { return Ok(None) };
+        // The voice of the language and, when the speaker's gender is settled, of that gender; a language with one voice uses it whatever the gender.
+        let all: Vec<_> = SpeechSynthesizer::AllVoices()?.into_iter().filter(|v| v.Language().is_ok_and(|l| l.to_string().starts_with(lang))).collect();
+        let want = male.map(|m| if m { VoiceGender::Male } else { VoiceGender::Female });
+        let Some(v) = all.iter().find(|v| want.is_some_and(|w| v.Gender().is_ok_and(|g| g == w))).or(all.first()).cloned() else { return Ok(None) };
         s.SetVoice(&v)?; let st = s.SynthesizeTextToStreamAsync(&HSTRING::from(text))?.join()?; let n = st.Size()? as u32;
         let r = DataReader::CreateDataReader(&st.GetInputStreamAt(0)?)?; r.LoadAsync(n)?.join()?; let mut b = vec![0; n as usize]; r.ReadBytes(&mut b)?; Ok(Some(b))
     };

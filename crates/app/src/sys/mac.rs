@@ -64,7 +64,7 @@ pub fn kill(c: &mut Child) { unsafe { libc::killpg(c.id() as i32, libc::SIGKILL)
 
 pub fn no_voice(language: &str) -> String { format!("macOS chưa có giọng {language}. Thêm trong Cài đặt hệ thống, mục Trợ năng, Nội dung được đọc") }
 /// Reads a sentence with a voice installed in macOS. Gives a WAV file, or nothing when there is no voice for the language.
-pub fn say(text: &str, lang: &str) -> Result<Option<Vec<u8>>, String> {
+pub fn say(text: &str, lang: &str, _male: Option<bool>) -> Result<Option<Vec<u8>>, String> {
     let e = |e: std::io::Error| e.to_string(); let list = Command::new("/usr/bin/say").args(["-v", "?"]).output().map_err(e)?;
     let Some(v) = pick(&String::from_utf8_lossy(&list.stdout), lang) else { return Ok(None) };
     let f = std::env::temp_dir().join(format!("glosslens-{}.wav", std::process::id()));

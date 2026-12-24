@@ -49,7 +49,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
             let age = if x.lang == "vi" && !x.asked { age } else { 0 }; // an answer is never dropped
             match tts::decide(age, if x.asked { 0 } else { queue.len() }, c.tts_queue.max_age_ms, c.tts_queue.tempo_max) {
                 tts::Decision::DropAudioKeepSub => { s.log(format!("voice {} dropped, age {age}ms", x.id)); s.edit(|t| if t.id == x.id { t.skipped = true }); }
-                tts::Decision::Speak { .. } if x.lang != "vi" => match foreign(&x.text, &x.lang) {
+                tts::Decision::Speak { .. } if x.lang != "vi" => match foreign(&x.text, &x.lang, x.who.and_then(|w| w.1)) {
                     Ok(a) => { s.log(format!("reply {} in {}, {} ms of sound", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); }
                     Err(e) => { s.log(format!("reply voice: {e}")); s.edit(|t| { t.vi.clear(); t.status = e }); }
                 },
@@ -88,9 +88,9 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
 }
 
 /// Speaks another language with a voice installed in the system. 48 kHz mono.
-fn foreign(text: &str, lang: &str) -> Result<Vec<f32>, String> {
+fn foreign(text: &str, lang: &str, male: Option<bool>) -> Result<Vec<f32>, String> {
     let name = match lang { "en" => "tiếng Anh", "ja" => "tiếng Nhật", "zh" => "tiếng Trung", "ko" => "tiếng Hàn", x => x };
-    wav_to_48k(&sys::say(text, lang)?.ok_or_else(|| sys::no_voice(name))?).ok_or_else(|| "bad sound data".into())
+    wav_to_48k(&sys::say(text, lang, male)?.ok_or_else(|| sys::no_voice(name))?).ok_or_else(|| "bad sound data".into())
 }
 
 /// 16-bit PCM WAV of any rate to 48 kHz mono floats.
@@ -135,9 +135,9 @@ mod tests {
     use super::*;
     #[test]
     fn english_reply_becomes_sound_and_missing_voice_is_explained() {
-        let a = foreign("Thank you, we will send the report tomorrow.", "en").expect("the system ships an English voice");
+        let a = foreign("Thank you, we will send the report tomorrow.", "en", None).expect("the system ships an English voice");
         let sec = a.len() as f32 / 48000.0; let rms = (a.iter().map(|v| v * v).sum::<f32>() / a.len() as f32).sqrt();
         assert!((1.5..6.0).contains(&sec) && rms > 0.01, "{sec}s {rms}");
-        assert!(foreign("x", "xx").unwrap_err().contains("Cài đặt"));
+        assert!(foreign("x", "xx", None).unwrap_err().contains("Cài đặt"));
     }
 }
