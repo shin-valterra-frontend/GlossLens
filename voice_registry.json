@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "allowlist": [
+    "vi",
+    "en",
+    "zh",
+    "de",
+    "ja",
+    "fr",
+    "ko"
+  ],
+  "ipc": {
+    "engine": "piper_worker",
+    "transport": "stdin_stdout_json",
+    "isolate_espeak_ng": true,
+    "timeout_ms": 8000,
+    "voices_root": "data/voices"
+  },
+  "fallback_policy": {
+    "prefer_same_lang_other_gender": true,
+    "fallback_to_os_voice": true,
+    "fallback_to_vi_native": false,
+    "log_prefix": "voice_fallback:"
+  },
+  "languages": {
+    "vi": {
+      "provider": "vi_native",
+      "ui_badge": "native",
+      "voices": {
+        "female": {
+          "id": "vi_native_female",
+          "model": null,
+          "verified_gender": "female"
+        },
+        "male": {
+          "id": "vi_native_male",
+          "model": null,
+          "verified_gender": "male"
+        }
+      }
+    },
+    "en": {
+      "provider": "piper_ipc",
+      "ui_badge": "piper_medium",
+      "voices": {
+        "female": {
+          "id": "en_US-amy-medium",
+          "onnx": "en/en_US-amy-medium.onnx",
+          "config": "en/en_US-amy-medium.onnx.json",
+          "model_card": "en/MODEL_CARD_en_US-amy-medium.md",
+          "license": "See URL (check card)",
+          "verified_gender": "unverified_female"
+        },
+        "male": {
+          "id": "en_US-ryan-medium",
+          "onnx": "en/en_US-ryan-medium.onnx",
+          "config": "en/en_US-ryan-medium.onnx.json",
+          "model_card": "en/MODEL_CARD_en_US-ryan-medium.md",
+          "license": "CC BY-NC-SA 4.0",
+          "restricted": true,
+          "verified_gender": "unverified_male"
+        }
+      }
+    },
+    "de": {
+      "provider": "piper_ipc",
+      "ui_badge": "piper_medium",
+      "voices": {
+        "male": {
+          "id": "de_DE-thorsten-medium",
+          "onnx": "de/de_DE-thorsten-medium.onnx",
+          "config": "de/de_DE-thorsten-medium.onnx.json",
+          "model_card": "de/MODEL_CARD_de_DE-thorsten-medium.md",
+          "license": "CC0",
+          "verified_gender": "male"
+        },
+        "female": {
+          "id": "de_DE-kerstin-medium",
+          "onnx": "de/de_DE-kerstin-medium.onnx",
+          "config": "de/de_DE-kerstin-medium.onnx.json",
+          "model_card": "de/MODEL_CARD_de_DE-kerstin-medium.md",
+          "license": "CC0",
+          "verified_gender": "female"
+        }
+      }
+    },
+    "fr": {
+      "provider": "piper_ipc",
+      "ui_badge": "piper_medium",
+      "voices": {
+        "female": {
+          "id": "fr_FR-siwis-medium",
+          "onnx": "fr/fr_FR-siwis-medium.onnx",
+          "config": "fr/fr_FR-siwis-medium.onnx.json",
+          "model_card": "fr/MODEL_CARD_fr_FR-siwis-medium.md",
+          "license": "CC-BY 4.0",
+          "verified_gender": "female"
+        },
+        "male": {
+          "id": "fr_FR-tom-medium",
+          "onnx": "fr/fr_FR-tom-medium.onnx",
+          "config": "fr/fr_FR-tom-medium.onnx.json",
+          "model_card": "fr/MODEL_CARD_fr_FR-tom-medium.md",
+          "license": "AGPLv3",
+          "restricted": true,
+          "verified_gender": "unverified_male"
+        }
+      }
+    },
+    "zh": {
+      "provider": "piper_ipc",
+      "ui_badge": "piper_medium",
+      "voices": {
+        "female": {
+          "id": "zh_CN-huayan-medium",
+          "onnx": "zh/zh_CN-huayan-medium.onnx",
+          "config": "zh/zh_CN-huayan-medium.onnx.json",
+          "model_card": "zh/MODEL_CARD_zh_CN-huayan-medium.md",
+          "license": "Unknown (check card)",
+          "restricted": true,
+          "verified_gender": "female"
+        },
+        "male": {
+          "id": "zh_CN-chaowen-medium",
+          "onnx": "zh/zh_CN-chaowen-medium.onnx",
+          "config": "zh/zh_CN-chaowen-medium.onnx.json",
+          "model_card": "zh/MODEL_CARD_zh_CN-chaowen-medium.md",
+          "license": "CC0",
+          "verified_gender": "unverified_male"
+        }
+      }
+    },
+    "ja": {
+      "provider": "piper_ipc",
+      "ui_badge": "piper_medium_multi_or_unverified",
+      "single_gender_fallback": true,
+      "fallback_reason": "ja_gender_unverified_pending_listen_test",
+      "voices": {
+        "primary": {
+          "id": "ja_JP-kokoro-medium",
+          "onnx": "ja/ja_JP-kokoro-medium.onnx",
+          "config": "ja/ja_JP-kokoro-medium.onnx.json",
+          "model_card": "ja/MODEL_CARD_ja_JP-kokoro-medium.md",
+          "license": "CC0",
+          "speaker_count": 1,
+          "verified_gender": "unknown"
+        },
+        "secondary": {
+          "id": "ja_JP-hi_fi_captain-medium",
+          "onnx": "ja/ja_JP-hi_fi_captain-medium.onnx",
+          "config": "ja/ja_JP-hi_fi_captain-medium.onnx.json",
+          "model_card": "ja/MODEL_CARD_ja_JP-hi_fi_captain-medium.md",
+          "license": "CC BY-NC-SA 4.0",
+          "restricted": true,
+          "speaker_count": 2,
+          "verified_gender": "unknown"
+        }
+      },
+      "gender_routing": {
+        "female": "primary",
+        "male": "secondary",
+        "on_missing_file": "os_fallback:ja-JP"
+      }
+    },
+    "ko": {
+      "provider": "piper_ipc",
+      "ui_badge": "piper_medium_single_voice",
+      "single_gender_fallback": true,
+      "fallback_reason": "ko_only_one_model_available",
+      "voices": {
+        "default": {
+          "id": "ko_KR-kss-medium",
+          "onnx": "ko/ko_KR-kss-medium.onnx",
+          "config": "ko/ko_KR-kss-medium.onnx.json",
+          "model_card": "ko/MODEL_CARD_ko_KR-kss-medium.md",
+          "license": "CC BY-NC-SA 4.0",
+          "restricted": true,
+          "speaker_count": 1,
+          "verified_gender": "unknown"
+        }
+      },
+      "gender_routing": {
+        "female": "default",
+        "male": "default",
+        "on_missing_file": "os_fallback:ko-KR"
+      }
+    }
+  }
+}
