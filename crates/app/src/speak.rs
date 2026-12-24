@@ -40,6 +40,8 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
     let mut now: Option<(Say, Tempo, bool)> = None; let mut ready = false;
     // A preview chosen by hand is spoken even when listening is off; this holds until the last of it has played.
     let mut previewing = false;
+    // The voices of the reply language are loaded before their first sentence, so that sentence does not wait for a cold model.
+    let mut warmed_lang: Option<String> = None;
     while !s.quit.load(Relaxed) {
         while let Ok(x) = rx.try_recv() {
             // A new preview replaces the older previews, the reply waiting behind them and the sound now playing.
@@ -53,6 +55,13 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
         // A Piper worker is started once a foreign language is the reply, so its first preview does not wait for a cold start.
         let reply_foreign = (["en", "zh", "de", "ja", "fr", "ko"]).contains(&s.prefs.lock().unwrap().reply.as_str());
         if reply_foreign && piper.is_none() { if let Err(e) = start_worker(s, &mut piper, piper_start) { s.log(format!("piper not started: {e}")); } }
+        let reply_now = s.prefs.lock().unwrap().reply.clone();
+        if FOREIGN_REPLY.contains(&reply_now.as_str()) && piper.is_some() && warmed_lang.as_deref() != Some(reply_now.as_str()) {
+            let ready_set = s.piper_ok.lock().unwrap().clone(); let ready = |id: &str| ready_set.as_ref().is_some_and(|set| set.contains(id));
+            if let Some(p) = piper.as_mut() { for male in [Some(true), Some(false)] { if let Ok(id) = crate::voices::usable(&reg, &reply_now, male, &ready) {
+                let _ = writeln!(p.stdin, "{}", serde_json::json!({"id": 0, "text": "ok", "voice": id})); let _ = p.stdin.flush(); s.log(format!("piper warm {id}")); } } }
+            warmed_lang = Some(reply_now);
+        }
         // Each worker reports ready when its models are loaded; read that here, so a preview knows the worker can be used.
         for w in [piper.as_mut(), own.as_mut()].into_iter().flatten() { if !w.ready { while let Ok((_, n, _)) = w.frames.try_recv() { if n == -1 { w.ready = true; } } } }
         // A preview chosen by hand plays even when the app is not listening: only the other sounds are dropped then.
@@ -134,6 +143,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
     drop(stdin); std::thread::sleep(Duration::from_millis(200)); sys::kill(&mut child); Ok(())
 }
 
+const FOREIGN_REPLY: [&str; 6] = ["en", "zh", "de", "ja", "fr", "ko"];
 /// The Piper worker is a separate process (GPL-3.0 code, kept out of this binary). Its frames arrive on a channel so that a stall can be timed out.
 const PIPER_TIMEOUT_MS: u64 = 8000;
 /// The first sentence of a new worker: the models are read from disk then.
