@@ -162,5 +162,5 @@ class People:
     def _tell(self, p, at=None):
         if p is None: return self.round * 100, None, False
         if at is not None: p.at = at; self.last = p
-        # Only a settled gender is told. An unsure one is "unknown": the voice is not chosen by it, and it is fixed when it settles.
-        return self.round * 100 + min(self.all.index(p), 99), None if p.sure is None else "female" if p.sure else "male", p.sure is not None
+        # The best guess so far is told; "sure" says whether it is settled. A kept voice is only changed once the gender is settled.
+        w = p.woman(); return self.round * 100 + min(self.all.index(p), 99), None if w is None else "female" if w else "male", p.sure is not None

@@ -6,6 +6,11 @@ import numpy as np, soundfile as sf
 import diar
 R = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")); SR = 16000
 MEN = set("1272 174 2078 2086 2428 251 2803 2902 3000 3170 3752 422 5536 5694 6241 6295 652 777 8297".split())
+# The genders come from the corpus's own SPEAKERS.TXT (ID | SEX | SUBSET | ...) when it is there; the list above is only a fallback for the training subsets.
+_SP = os.path.join(R, "data", "librispeech", "LibriSpeech", "SPEAKERS.TXT")
+if os.path.exists(_SP):
+    _f = [l.split("|") for l in open(_SP, encoding="utf-8", errors="ignore") if l.strip() and not l.startswith(";")]
+    MEN = {f[0].strip() for f in _f if len(f) > 2 and f[1].strip() == "M" and f[2].strip() == "test-clean"}
 def load(d):
     s = collections.defaultdict(list)
     for f in sorted(glob.glob(d + "/*.flac")): s[os.path.basename(f).split("-")[0]].append(f)
