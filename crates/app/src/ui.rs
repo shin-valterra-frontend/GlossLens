@@ -197,7 +197,7 @@ impl Ui {
             let label = if text.skipped { format!("{main}  •") } else { main.to_string() }; // the dot marks a sentence that was not read aloud
             v.push(Node { key: 1, rect: [CX, CY, cw, ch], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: if text.vi.is_empty() { label } else { String::new() }, px: overlay::text::type_size(cw, ch), radius: 26.0f32.min(ch * 0.3), opacity: 0.92, wrap: true, act: Some(Act::Drag), ..base.clone() });
             // The speaker's line, in the corner of the subtitle: listening only, in the language of the buttons.
-            if on { let sp = *self.s.speaker.lock().unwrap(); let line = speaker_line(&p.lang, sp); let w = 10.0 + 6.8 * line.chars().count() as f32; v.push(Node { key: 66, rect: [CX + 18.0, CY + 6.0, w, 16.0], skin: flat([0.0; 4], [0.0; 4], with(if self.light() { emph::ON_LIGHT.text } else { [255.0; 3] }, 0.9)), label: line, px: 11.0, left: true, opacity: 0.9, radius: 0.0, ..base.clone() }); }
+            if on { let sp = *self.s.speaker.lock().unwrap(); let line = speaker_line(&p.lang, sp); v.push(Node { key: 66, rect: [CX + 18.0, CY + 6.0, 10.0 + 6.8 * line.chars().count() as f32, 16.0], skin: Skin::Flat([255.0, 255.0, 255.0, 0.0], if self.light() { 0.9 } else { 0.92 }), label: line, px: 11.0, left: true, font: Font::BeVietnam, opacity: 0.0, ..base.clone() }); }
             if all && !text.vi.is_empty() { let mut spans = emph::clause(&text.vi, &text.ideas, if p.sub_emphasis == emph::NONE { [false; 3] } else { p.sub_stress }); if text.skipped { spans.push((" •".into(), rich::PLAIN)); } v.push(self.subtitle(p.sub_emphasis, spans, font, [CX, CY, cw, ch], &base)); }
         }
         if show && !v.is_empty() {
