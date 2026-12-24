@@ -90,7 +90,7 @@ people = People()
 
 jobs, warm = queue.Queue(), threading.Event()
 def translator():
-    past, foreign, took = [], "en", []   # foreign: last foreign language, the one to answer in
+    past, foreign, took, recent = [], "en", [], []   # foreign: last foreign language, the one to answer in; recent: the last foreign languages heard
     # Load now and translate a few made-up sentences, short and long, with history: on a computer that never ran the model the graphics
     # driver prepares each part at its first use, which can take a minute, and that must not hit the first real sentence.
     try:
@@ -107,6 +107,10 @@ def translator():
             to = ("vi" if lang != "vi" else (foreign if reply == "auto" else reply))
         else:                    # listening: everything goes to the chosen language; auto keeps Vietnamese
             to = "vi" if reply == "auto" else reply
+            if lang != "vi":
+                # Two foreign languages in the last few clauses: two people speaking to each other. Each is translated into the other, and Vietnamese only stands by.
+                recent[:] = (recent + [lang])[-8:]; pair = sorted(set(recent))
+                if len(pair) == 2 and lang in pair and reply in ("auto", "vi"): to = pair[1] if lang == pair[0] else pair[0]
         if to == lang: emit("vi", id=i, text=text, cues=cues(text), end=end, ms=0, lang=lang, same=True); continue      # already in that language: the original stays, nothing is translated or read again
         try:
             if to == "vi":
