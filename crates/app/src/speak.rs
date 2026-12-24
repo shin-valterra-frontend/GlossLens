@@ -48,7 +48,11 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
         if s.prefs.lock().unwrap().clone { if own.is_none() && !warm_failed { match start_worker(s, &mut own, clone_start) { Ok(()) => s.log("clone worker warming up".to_string()), Err(e) => { warm_failed = true; s.log(format!("clone worker not started: {e}")); } } } }
         else { warm_failed = false; if let Some(mut c) = own.take() { sys::kill(&mut c.child); } }
         // The worker reports ready when its models are loaded; read that here, so a preview knows the worker can be used.
-        if let Some(w) = own.as_mut() { if !w.ready { while let Ok((_, n, _)) = w.frames.try_recv() { if n == -1 { w.ready = true; } } } }
+        // A Piper worker is started once a foreign language is the reply, so its first preview does not wait for a cold start.
+        let reply_foreign = (["en", "zh", "de", "ja", "fr", "ko"]).contains(&s.prefs.lock().unwrap().reply.as_str());
+        if reply_foreign && piper.is_none() { if let Err(e) = start_worker(s, &mut piper, piper_start) { s.log(format!("piper not started: {e}")); } }
+        // Each worker reports ready when its models are loaded; read that here, so a preview knows the worker can be used.
+        for w in [piper.as_mut(), own.as_mut()].into_iter().flatten() { if !w.ready { while let Ok((_, n, _)) = w.frames.try_recv() { if n == -1 { w.ready = true; } } } }
         // A preview chosen by hand plays even when the app is not listening: only the other sounds are dropped then.
         if !s.may_speak() && !queue.iter().any(|y| y.preview > 0) {
             if now.take().is_some() { stdin.write_all(b"{\"cancel\": true}\n")?; stdin.flush()?; }
