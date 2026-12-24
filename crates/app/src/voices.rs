@@ -54,7 +54,7 @@ pub fn slots(reg: &Value, lang: &str, os: &dyn Fn(bool) -> Option<(String, Optio
 /// A short hello in the language, played when its voice slot is chosen.
 pub fn sample(lang: &str) -> &'static str { match lang { "zh" => "你好。", "de" => "Hallo.", "ja" => "こんにちは。", "fr" => "Bonjour.", "ko" => "안녕하세요.", _ => "Hello." } }
 
-/// One log line for a foreign sentence that falls back to the system voice `os` (name, male or None when unknown).
+/// One log line for a foreign sentence that falls back to the system voice `os` (name, male or None when unknown), with the model state and availability of the slot.
 pub fn line(lang: &str, male: Option<bool>, os: Option<(String, Option<bool>)>, reason: &str) -> String {
     let want = match male { Some(true) => "male", Some(false) => "female", None => "any" };
     let (got, differs) = match &os {
@@ -63,7 +63,13 @@ pub fn line(lang: &str, male: Option<bool>, os: Option<(String, Option<bool>)>, 
         None => ("none".to_string(), false),
     };
     let differs = if differs { ";os_gender_differs" } else { "" };
-    format!("voice_fallback: lang={lang} requested_gender={want} resolved={got} reason={reason}{differs}")
+    let model = if reason.starts_with("disabled_default:") { "disabled_default" } else if reason.starts_with("piper_error") { "active" } else { "missing" };
+    let availability = match &os {
+        None => "unavailable",
+        Some((_, Some(g))) if male.is_some_and(|m| m != *g) => "single_voice_fallback",
+        Some(_) => "os_fallback",
+    };
+    format!("voice_fallback: lang={lang} requested_gender={want} resolved={got} model={model} availability={availability} reason={reason}{differs}")
 }
 
 #[cfg(test)]
@@ -121,9 +127,9 @@ mod tests {
     #[test]
     fn line_names_the_os_voice_and_a_gender_difference() {
         let l = line("fr", Some(true), Some(("Hortense".into(), Some(false))), "disabled_default:fr_FR-tom-medium");
-        assert_eq!(l, "voice_fallback: lang=fr requested_gender=male resolved=os:Hortense (female) reason=disabled_default:fr_FR-tom-medium;os_gender_differs");
+        assert_eq!(l, "voice_fallback: lang=fr requested_gender=male resolved=os:Hortense (female) model=disabled_default availability=single_voice_fallback reason=disabled_default:fr_FR-tom-medium;os_gender_differs");
         assert_eq!(line("de", Some(false), Some(("Hedda".into(), Some(false))), "piper_error:timeout"),
-            "voice_fallback: lang=de requested_gender=female resolved=os:Hedda (female) reason=piper_error:timeout");
-        assert!(line("ja", None, None, "x").ends_with("resolved=none reason=x"));
+            "voice_fallback: lang=de requested_gender=female resolved=os:Hedda (female) model=active availability=os_fallback reason=piper_error:timeout");
+        assert!(line("ja", None, None, "x").ends_with("resolved=none model=missing availability=unavailable reason=x"));
     }
 }
