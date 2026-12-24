@@ -99,7 +99,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
                     let ready_set = s.piper_ok.lock().unwrap().clone(); let ready = |id: &str| ready_set.as_ref().is_some_and(|set| set.contains(id));
                     let sent = clone_ok || match crate::voices::usable(&reg, &x.lang, male, &ready) {
                         Ok(id) => match piper_sentence(s, &mut piper, x.id as u32, &x.text, &id) {
-                            Ok(a) => { s.log(format!("reply {} in {}, {} ms of sound, piper {id}", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); true }
+                            Ok(a) => { s.log(format!("latency {} end_to_audio_ms {}", x.id, x.end.elapsed().as_millis())); s.log(format!("reply {} in {}, {} ms of sound, piper {id}", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); true }
                             Err(e) => { fallback(s, &mut logged, &x.lang, male, &format!("piper_error:{e}")); false }
                         },
                         Err(reason) => { fallback(s, &mut logged, &x.lang, male, &reason); false }
