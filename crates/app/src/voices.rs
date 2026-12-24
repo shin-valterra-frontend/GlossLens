@@ -31,6 +31,16 @@ pub fn piper_voice(reg: &Value, lang: &str, male: Option<bool>) -> Result<String
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot { pub male: bool, pub model: &'static str, pub availability: &'static str, pub voice: String }
 
+/// One voice of the system: its name, its language tag (such as "zh-CN") and whether it is male, when known.
+pub type OsVoice = (String, String, Option<bool>);
+
+/// The system voice for a language and gender, the same rule for every layer: a voice of the language only, never of another language. The gender is preferred; when the system has only the other gender, that voice stands in. Returns its name and whether it is male.
+pub fn pick_os(list: &[OsVoice], lang: &str, male: Option<bool>) -> Option<(String, Option<bool>)> {
+    let same: Vec<&OsVoice> = list.iter().filter(|v| v.1.split('-').next() == Some(lang)).collect();
+    let v = same.iter().find(|v| male.is_some() && v.2 == male).or(same.first())?;
+    Some((v.0.clone(), v.2))
+}
+
 /// The grid's two slots for a language, male first. `os(male)` is the system voice for a gender, with whether it is male when known.
 pub fn slots(reg: &Value, lang: &str, os: &dyn Fn(bool) -> Option<(String, Option<bool>)>) -> [Slot; 2] {
     [true, false].map(|male| {
@@ -122,6 +132,63 @@ mod tests {
         assert_eq!((f.model, f.availability, f.voice.as_str()), ("disabled_default", "os_fallback", "Zira"));
         let [m, f] = slots(&r, "es", &|_| None);
         assert_eq!((m.model, m.availability, f.availability), ("missing", "unavailable", "unavailable"));
+    }
+
+    /// The system voices of this PC, as Windows lists them (from app.log).
+    const OS: &[(&str, &str, Option<bool>)] = &[
+        ("Microsoft Ayumi", "ja-JP", Some(false)), ("Microsoft David", "en-US", Some(true)), ("Microsoft Haruka", "ja-JP", Some(false)),
+        ("Microsoft Heami", "ko-KR", Some(false)), ("Microsoft Hedda", "de-DE", Some(false)), ("Microsoft Hortense", "fr-FR", Some(false)),
+        ("Microsoft Huihui", "zh-CN", Some(false)), ("Microsoft Ichiro", "ja-JP", Some(true)), ("Microsoft Julie", "fr-FR", Some(false)),
+        ("Microsoft Kangkang", "zh-CN", Some(true)), ("Microsoft Katja", "de-DE", Some(false)), ("Microsoft Mark", "en-US", Some(true)),
+        ("Microsoft Paul", "fr-FR", Some(true)), ("Microsoft Stefan", "de-DE", Some(true)), ("Microsoft Yaoyao", "zh-CN", Some(false)),
+        ("Microsoft Zira", "en-US", Some(false)),
+    ];
+    fn os_list() -> Vec<OsVoice> { OS.iter().map(|(n, l, g)| (n.to_string(), l.to_string(), *g)).collect() }
+    const LANGS: [&str; 7] = ["vi", "en", "zh", "de", "ja", "fr", "ko"];
+
+    #[test]
+    fn os_voice_is_of_the_language_and_the_gender_when_the_system_has_it() {
+        let list = os_list();
+        assert_eq!(pick_os(&list, "fr", Some(true)), Some(("Microsoft Paul".into(), Some(true))));
+        assert_eq!(pick_os(&list, "ja", Some(true)), Some(("Microsoft Ichiro".into(), Some(true))));
+        assert_eq!(pick_os(&list, "zh", Some(true)), Some(("Microsoft Kangkang".into(), Some(true))));
+        assert_eq!(pick_os(&list, "zh", Some(false)).map(|v| v.1), Some(Some(false)));
+        assert!(pick_os(&list, "zh", Some(false)).unwrap().0.starts_with("Microsoft ") && !pick_os(&list, "zh", Some(false)).unwrap().0.contains("Heami"));
+    }
+
+    /// The invariant at every layer: a language never gets a voice of another language, and the grid's slots only name these.
+    #[test]
+    fn no_cross_locale_fallback_anywhere() {
+        let list = os_list();
+        for l in LANGS.iter().filter(|l| **l != "vi") {
+            for m in [true, false] {
+                if let Some((name, _)) = pick_os(&list, l, Some(m)) {
+                    let tag = list.iter().find(|v| v.0 == name).unwrap().1.clone();
+                    assert_eq!(tag.split('-').next(), Some(*l), "{name} for {l}");
+                }
+            }
+        }
+        let r: Value = serde_json::from_str(include_str!("../../../voice_registry.json")).unwrap();
+        for l in LANGS.iter().filter(|l| **l != "vi") {
+            let os = |m: bool| pick_os(&list, l, Some(m));
+            for sl in slots(&r, l, &os) {
+                assert!(["piper_ready", "os_fallback", "single_voice_fallback", "unavailable"].contains(&sl.availability), "{}", sl.availability);
+                assert!(["active", "disabled_default", "missing"].contains(&sl.model), "{}", sl.model);
+            }
+        }
+    }
+
+    /// The grid for every language, as it would show on this PC. Printed with --nocapture.
+    #[test]
+    fn matrix_of_seven_languages() {
+        let list = os_list();
+        let r: Value = serde_json::from_str(include_str!("../../../voice_registry.json")).unwrap();
+        for l in LANGS.iter().filter(|l| **l != "vi") {
+            let os = |m: bool| pick_os(&list, l, Some(m));
+            for sl in slots(&r, l, &os) {
+                println!("MATRIX {l} {} {} {} {}", if sl.male { "male" } else { "female" }, sl.voice, sl.model, sl.availability);
+            }
+        }
     }
 
     #[test]

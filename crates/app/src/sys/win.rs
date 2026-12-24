@@ -86,7 +86,7 @@ pub fn say(text: &str, lang: &str, male: Option<bool>) -> Result<Option<Vec<u8>>
     let go = || -> windows::core::Result<Option<Vec<u8>>> {
         let s = SpeechSynthesizer::new()?;
         // The voice of the language and, when the speaker's gender is settled, of that gender; a language with one voice uses it whatever the gender.
-        let all: Vec<_> = SpeechSynthesizer::AllVoices()?.into_iter().filter(|v| v.Language().is_ok_and(|l| l.to_string().starts_with(lang))).collect();
+        let all: Vec<_> = SpeechSynthesizer::AllVoices()?.into_iter().filter(|v| v.Language().is_ok_and(|l| l.to_string().split('-').next() == Some(lang))).collect();
         let want = male.map(|m| if m { VoiceGender::Male } else { VoiceGender::Female });
         let Some(v) = all.iter().find(|v| want.is_some_and(|w| v.Gender().is_ok_and(|g| g == w))).or(all.first()).cloned() else { return Ok(None) };
         s.SetVoice(&v)?; let st = s.SynthesizeTextToStreamAsync(&HSTRING::from(text))?.join()?; let n = st.Size()? as u32;
@@ -95,14 +95,14 @@ pub fn say(text: &str, lang: &str, male: Option<bool>) -> Result<Option<Vec<u8>>
     go().map_err(|e| e.to_string())
 }
 
-/// The system voice `say` would use for this language and gender: its name and whether it is male, when Windows says.
-pub fn os_voice(lang: &str, male: Option<bool>) -> Option<(String, Option<bool>)> {
+/// The system's voices as the picker reads them: name, language tag, whether male.
+pub fn os_list() -> Vec<crate::voices::OsVoice> {
     use windows::Media::SpeechSynthesis::*;
-    let all: Vec<_> = SpeechSynthesizer::AllVoices().ok()?.into_iter().filter(|v| v.Language().is_ok_and(|l| l.to_string().starts_with(lang))).collect();
-    let want = male.map(|m| if m { VoiceGender::Male } else { VoiceGender::Female });
-    let v = all.iter().find(|v| want.is_some_and(|w| v.Gender().is_ok_and(|g| g == w))).or(all.first())?;
-    Some((v.DisplayName().ok()?.to_string(), v.Gender().ok().map(|g| g == VoiceGender::Male)))
+    let Ok(all) = SpeechSynthesizer::AllVoices() else { return Vec::new() };
+    all.into_iter().filter_map(|v| Some((v.DisplayName().ok()?.to_string(), v.Language().ok()?.to_string(), v.Gender().ok().map(|g| g == VoiceGender::Male)))).collect()
 }
+/// The system voice for this language and gender, by the rule of `voices::pick_os`: a voice of the language only.
+pub fn os_voice(lang: &str, male: Option<bool>) -> Option<(String, Option<bool>)> { crate::voices::pick_os(&os_list(), lang, male) }
 
 /// The system's speech voices as text, for the log: name, language, gender.
 pub fn voices() -> Vec<String> {
