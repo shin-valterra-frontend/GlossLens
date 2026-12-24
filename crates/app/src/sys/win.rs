@@ -95,6 +95,12 @@ pub fn say(text: &str, lang: &str, male: Option<bool>) -> Result<Option<Vec<u8>>
     go().map_err(|e| e.to_string())
 }
 
+/// The system's speech voices as text, for the log: name, language, gender.
+pub fn voices() -> Vec<String> {
+    let go = || -> windows::core::Result<Vec<String>> { Ok(windows::Media::SpeechSynthesis::SpeechSynthesizer::AllVoices()?.into_iter().map(|v| format!("{} · {} · {:?}", v.DisplayName().map(|s| s.to_string()).unwrap_or_default(), v.Language().map(|s| s.to_string()).unwrap_or_default(), v.Gender().ok())).collect()) };
+    go().unwrap_or_default()
+}
+
 /// Lowers every other app together while the voice speaks. PC audio only: a microphone hears nothing from them.
 pub fn duck(s: Arc<Shared>) {
     audio_capture::com();

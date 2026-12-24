@@ -13,6 +13,7 @@ impl Say { pub fn asked(text: String) -> Self { Self { id: u32::MAX as u64, text
 type Play = Arc<Mutex<VecDeque<f32>>>;
 
 pub fn run(s: Arc<Shared>, rx: Receiver<Say>) {
+    for v in sys::voices() { s.log(format!("giọng hệ thống: {v}")); }
     let play: Play = Default::default();
     { let (s, p) = (s.clone(), play.clone()); std::thread::spawn(move || output(s, p)); }
     { let s = s.clone(); if sys::CAN_DUCK { std::thread::spawn(move || sys::duck(s)); } }
