@@ -141,6 +141,13 @@ mod tests {
         for (i, l) in TEXT.iter().enumerate() { assert!(l.iter().all(|t| !t.trim().is_empty()), "{}", l[0]); assert!(TEXT[..i].iter().all(|m| m[0] != l[0]), "{} twice", l[0]); assert!(l.iter().all(|t| t.matches('\n').count() == l[0].matches('\n').count()), "{}", l[0]); }
         assert_eq!([tr("en", "Tùy chọn"), tr("vi", "Trung (tiếng)"), tr("ja", "GlossLens"), tr("fr", "Không dịch được: timeout"), tr("xx", "Tùy chọn")], ["Options", "Trung", "GlossLens", "Traduction impossible: timeout", "Tùy chọn"]);
     }
+    /// The words of the status line and of the header follow the language, in every language of the buttons.
+    #[test]
+    fn status_words_follow_the_language() {
+        for t in ["Đang nghe", "Đang đọc", "tạm dừng", "đoạn", "Đang nghe micro", "Đang nghe tiếng máy tính", "Đang khôi phục đường nghe", "Đang khôi phục phần nhận diện"] {
+            for l in ["en", "zh", "hi", "es", "ar", "fr", "pt", "ru", "ja", "ko", "de"] { assert_ne!(tr(l, t), t, "{t} in {l}"); }
+        }
+    }
     /// Every word written in the window's code must have a line, apart from a few that are not the app's own.
     #[test]
     fn no_word_of_the_window_is_forgotten() {

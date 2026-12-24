@@ -166,7 +166,9 @@ impl Ui {
             v.extend(texts); if all { self.points(&p, &pane, with(veil, a), &v); } if p.emphasis == emph::LIST && p.view < 2 { v.extend(self.chips.borrow().iter().cloned()); }
             if !self.tucked {
                 let n = self.s.patches.lock().unwrap().iter().filter(|p| !p.vi.is_empty()).count();
-                let label = if !text.status.is_empty() { text.status.clone() } else if self.s.modes.paused.load(Relaxed) { "Đang đọc · tạm dừng".into() } else if n == 0 { "Đang đọc".into() } else { format!("Đang đọc · {n} đoạn") };
+                // The words of the header follow the language of the buttons; the figure is the same in every language.
+                let tr = |t: &str| i18n::tr(&p.lang, t);
+                let label = if !text.status.is_empty() { tr(&text.status) } else if self.s.modes.paused.load(Relaxed) { format!("{} · {}", tr("Đang đọc"), tr("tạm dừng")) } else if n == 0 { tr("Đang đọc") } else { format!("{} · {n} {}", tr("Đang đọc"), tr("đoạn")) };
                 // The upper end of the card itself, with the page blurred behind it.
                 let mut head = body; head.fill = with(veil, 0.62); head.shadow = [0.0; 4];
                 if frost < 1.0 { v.push(Node { key: 5, rect: card, skin: Skin::Raw(head), radius: ROUND, opacity: 0.94, clip: Some([CX, CY, cw, HEAD]), ..base.clone() }); }
@@ -178,7 +180,8 @@ impl Ui {
             }
         } else if on || self.panel || self.tucked || !text.status.is_empty() {
             let idle = if !on { "Phụ đề sẽ hiện ở đây" } else { "Đang nghe" };
-            let main = if !text.vi.is_empty() { text.vi.as_str() } else if text.status.is_empty() { idle } else { &text.status };
+            // Only the words of the window are translated; a sentence of the subtitle is left as it was said.
+            let main = if !text.vi.is_empty() { text.vi.clone() } else if text.status.is_empty() { i18n::tr(&p.lang, idle) } else { i18n::tr(&p.lang, &text.status) };
             let label = if text.skipped { format!("{main}  •") } else { main.to_string() }; // the dot marks a sentence that was not read aloud
             v.push(Node { key: 1, rect: [CX, CY, cw, ch], skin: Skin::Flat([28.0, 28.0, 32.0, 1.0], 1.0), label: if text.vi.is_empty() { label } else { String::new() }, px: overlay::text::type_size(cw, ch), radius: 26.0f32.min(ch * 0.3), opacity: 0.92, wrap: true, act: Some(Act::Drag), ..base.clone() });
             if all && !text.vi.is_empty() { let mut spans = emph::clause(&text.vi, &text.ideas, if p.sub_emphasis == emph::NONE { [false; 3] } else { p.sub_stress }); if text.skipped { spans.push((" •".into(), rich::PLAIN)); } v.push(self.subtitle(p.sub_emphasis, spans, font, [CX, CY, cw, ch], &base)); }
