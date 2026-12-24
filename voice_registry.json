@@ -155,8 +155,7 @@
     "ja": {
       "provider": "piper_ipc",
       "ui_badge": "piper_medium_multi_or_unverified",
-      "single_gender_fallback": true,
-      "fallback_reason": "ja_gender_unverified_pending_listen_test",
+      "single_gender_fallback": false,
       "voices": {
         "primary": {
           "id": "ja_JP-kokoro-medium",
@@ -165,7 +164,7 @@
           "model_card": "ja/MODEL_CARD_ja_JP-kokoro-medium.md",
           "license": "CC0",
           "speaker_count": 1,
-          "verified_gender": "unknown"
+          "verified_gender": "male (approved by ear, 2026-12-24)"
         },
         "secondary": {
           "id": "ja_JP-hi_fi_captain-medium",
@@ -176,12 +175,12 @@
           "restricted": true,
           "disabled_default": true,
           "speaker_count": 2,
-          "verified_gender": "unknown"
+          "verified_gender": "female (approved by ear, 2026-12-24)"
         }
       },
       "gender_routing": {
-        "female": "primary",
-        "male": "secondary",
+        "male": "primary",
+        "female": "secondary",
         "on_missing_file": "os_fallback:ja-JP"
       }
     },

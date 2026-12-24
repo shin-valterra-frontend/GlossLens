@@ -114,7 +114,7 @@ mod tests {
         assert_eq!(piper_voice(&r, "zh", Some(false)), Err("disabled_default:zh_CN-huayan-medium".into()));
         assert_eq!(piper_voice(&r, "ko", Some(true)), Err("disabled_default:ko_KR-kss-medium".into()));
         assert_eq!(piper_voice(&r, "ko", Some(false)), Err("disabled_default:ko_KR-kss-medium".into()));
-        assert_eq!(piper_voice(&r, "ja", Some(true)), Err("disabled_default:ja_JP-hi_fi_captain-medium".into()));
+        assert_eq!(piper_voice(&r, "ja", Some(false)), Err("disabled_default:ja_JP-hi_fi_captain-medium".into()));
     }
 
     #[test]
@@ -124,7 +124,7 @@ mod tests {
         assert_eq!(piper_voice(&r, "de", Some(false)).as_deref(), Ok("de_DE-kerstin-medium"));
         assert_eq!(piper_voice(&r, "fr", Some(false)).as_deref(), Ok("fr_FR-siwis-medium"));
         assert_eq!(piper_voice(&r, "zh", Some(true)).as_deref(), Ok("zh_CN-chaowen-medium"));
-        assert_eq!(piper_voice(&r, "ja", Some(false)).as_deref(), Ok("ja_JP-kokoro-medium"));
+        assert_eq!(piper_voice(&r, "ja", Some(true)).as_deref(), Ok("ja_JP-kokoro-medium"));
     }
 
     #[test]
