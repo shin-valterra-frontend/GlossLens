@@ -1,6 +1,6 @@
 //! The floating window. The subtitle card can be dragged and resized; a row of buttons sits above it and a
 //! gallery opens from there. The window is larger than what it shows: empty parts are transparent and let clicks through.
-use crate::{emph, i18n, read::{Page, Patch, REACH}, speak::Say, state::*, sys::{self, Point}};
+use crate::{emph, i18n, read::{Page, Patch, REACH}, speak::Say, state::*, sys::{self, Point}, voices};
 use glass_tokens::{Back, Rgba, Tokens};
 use lens::scan::{fingerprint, News, Watcher};
 use overlay::{button::*, live::*, render::*, rich::{self, Paint as Look, Rich}, text::Font};
@@ -31,7 +31,7 @@ const ROUND: f32 = 26.0; const FOOT: f32 = 46.0; const STRIP: (f32, f32) = (736.
 const LOUD: u8 = 0; const KEEP: u8 = 1; const TONE: u8 = 2;
 
 #[derive(Clone, PartialEq)]
-enum Act { Style(u8), Pair, Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), /** the slider beside the reading glass: its tone, -100 at the foot to +100 at the top */ Tone, Drag }
+enum Act { Style(u8), Pair, Wake(Wake), Look(String), Font(Font), Voice(String), /** a voice slot of a foreign language: male or female, previewed */ Slot(bool), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), /** the slider beside the reading glass: its tone, -100 at the foot to +100 at the top */ Tone, Drag }
 /// Holding the card itself, not one of its edges.
 const MOVE: u8 = 16;
 /// Value, 0 to 100, for a pointer at this distance from a knob's middle. In the gap at the bottom it stays at the end it is at, so it cannot jump to the other.
@@ -51,6 +51,10 @@ fn mouse() -> (Point, bool) {
     sys::pointer()
 }
 /// The glass colours of the three styles: 0 the tokens' own (dark green, clear), 1 light blue, 2 warm amber. Text on each stays readable: dark on light, light on dark.
+/// What a slot of the voice grid says about its voice: from where it comes, and when only one voice stands for it.
+fn badge(s: &voices::Slot) -> &'static str {
+    match s.provider { "piper" => "Piper", "none" => "Chưa có giọng", _ if s.single => "1 giọng", "locked" => "Tạm khóa", _ => "OS" }
+}
 fn palette(style: u8, base: ([f32; 3], [f32; 3])) -> ([f32; 3], [f32; 3]) { match style { 1 => ([20.0, 36.0, 62.0], [222.0, 236.0, 252.0]), 2 => ([44.0, 28.0, 14.0], [255.0, 238.0, 210.0]), _ => base } }
 fn tone_name(v: i8, light: bool) -> &'static str { match v { -100 => "Tối đặc", 100 => "Sáng đặc", 0 => "Kính trong", -99..=-56 => "Tối", 56..=99 => "Sáng", _ if light => "Sáng trong", _ => "Tối trong" } }
 #[derive(Clone)]
@@ -88,6 +92,8 @@ pub struct Ui {
     fits: RefCell<HashMap<u64, Rich>>, born: RefCell<HashMap<String, Instant>>, /** when the page under the glass had been read */ frost: Cell<Option<Instant>>, chips: RefCell<Vec<Node>>, cur: Option<String>, lift: Option<(String, Instant)>,
     /// The page is being read out: what has been handed to the voice so far.
     aloud: Option<Vec<String>>,
+    /// The voice slots of each foreign language, read once from voice_registry.json and the system's voices.
+    slots: Vec<(String, [voices::Slot; 2])>,
     /// Test runs only: the window stays off the screen (KD_AWAY) and reads the drawn desktop instead of the real one.
     away: bool, sent: bool,
 }
@@ -95,7 +101,9 @@ pub struct Ui {
 impl Ui {
     pub fn new(s: Arc<Shared>, mut t: Tokens, say: Sender<Say>, page_out: Sender<Page>) -> Self {
         let base = (t.veil.dark, t.veil.light); let style = s.prefs.lock().unwrap().style; (t.veil.dark, t.veil.light) = palette(style, base);
-        Self { s, t, base, say, g: None, anim: HashMap::new(), hover: None, down: None, near: true, near_at: Instant::now(), through: false, panel: false, tucked: false, pressed: false,
+        let reg = voices::load(&s.root);
+        let slots = ["en", "zh", "de", "ja", "fr", "ko"].into_iter().map(|l| (l.to_string(), voices::slots(&reg, l, &|m| sys::os_voice(l, Some(m))))).collect();
+        Self { s, t, base, slots, say, g: None, anim: HashMap::new(), hover: None, down: None, near: true, near_at: Instant::now(), through: false, panel: false, tucked: false, pressed: false,
             shoot: None, knob: None, tab: 0, finger: None, shift: false, focus: false, slider_at: Cell::new(Instant::now()), slider_a: Cell::new(1.0), slider_seen: Cell::new(Instant::now()), page: std::env::var("KD_PAGE").ok(), step_at: Instant::now() + Duration::from_millis(2500),
             // Either names split by commas, or @file with one JSON object per line (see tools/make_demo.py).
             steps: std::env::var("KD_STEPS").map(|s| match s.strip_prefix('@') { Some(f) => std::fs::read_to_string(f).unwrap().lines().rev().map(String::from).collect(), None => s.split(',').rev().map(String::from).collect() }).unwrap_or_default(),
@@ -246,7 +254,7 @@ impl Ui {
             // Three bars, one for each setting: the voice's volume, the original sound, the glass's background. A bar is dragged or scrolled like a knob.
             let keep = p.keep.is_none(); let tone = self.tone();
             for (k, title, val, act, usual) in [
-                (LOUD, "Giọng Việt", if p.loud == 0 { "Tắt".into() } else { format!("{}%", p.loud) }, "Đặt lại", p.loud == 100),
+                (LOUD, "Âm lượng giọng",if p.loud == 0 { "Tắt".into() } else { format!("{}%", p.loud) }, "Đặt lại", p.loud == 100),
                 (KEEP, "Tiếng gốc khi đọc", match self.s.keep().0 { 0 => "Tắt".into(), n => format!("{n}%") }, "Tự động", keep),
                 (TONE, if reading { "Nền kính" } else { "Nền phụ đề" }, if tone > 0 { format!("+{tone}") } else { tone.to_string() }, "Đặt lại", tone == 0)] {
                 let i = k as u16; let (bx, by, bw) = (26.0, 52.0 + 74.0 * i as f32, 700.0); let raw_v = self.knob_at(k); let frac = (raw_v / 100.0).clamp(0.0, 1.0);
@@ -273,8 +281,13 @@ impl Ui {
                         v.push(Node { font, ..text(220 + k, [r[0], r[1] + 6.0, r[2], 24.0], name, 13.0, 1.0) }); v.push(text(240 + k, [r[0], r[1] + 30.0, r[2], 16.0], sub, 10.0, 0.95)); };
                     tile(0, p.match_voices, Act::Match, "Tự khớp", "mỗi người 1 giọng");
                     // One of the two rules at a time: while "Tự khớp" is on, a single voice is not chosen; a single voice switches it off.
-                    for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate().take(13) { let on = !p.match_voices && o.name == p.voice; let busy = on && self.s.sampling.load(Relaxed);
-                        tile(i + 1, on, Act::Voice(o.name.clone()), &if busy { format!("♪ {}", o.name) } else { o.name.clone() }, &format!("{} · {}", if o.gender == Male { "Nam" } else { "Nữ" }, match o.region { North => "Bắc", Central => "Trung", South => "Nam bộ" })); } }
+                    // A language other than Vietnamese shows its own two voices, with where each comes from; choosing one plays a sample in it.
+                    if let Some((_, sl)) = self.slots.iter().find(|(l, _)| *l == p.reply) {
+                        for (i, sl) in sl.iter().enumerate() { tile(i + 1, false, Act::Slot(sl.male), &i18n::tr(&p.lang, if sl.male { "Nam" } else { "Nữ" }), &i18n::tr(&p.lang, badge(sl))); }
+                    } else {
+                        for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate().take(13) { let on = !p.match_voices && o.name == p.voice; let busy = on && self.s.sampling.load(Relaxed);
+                            tile(i + 1, on, Act::Voice(o.name.clone()), &if busy { format!("♪ {}", o.name) } else { o.name.clone() }, &format!("{} · {}", i18n::tr(&p.lang, if o.gender == Male { "Nam" } else { "Nữ" }), i18n::tr(&p.lang, match o.region { North => "Bắc", Central => "Trung", South => "Nam bộ" }))); }
+                    } }
                 1 => for (i, f) in Font::ALL.iter().enumerate() { let (dx, dy) = (190.0 + 216.0 * (i % 3) as f32, 301.0 + 59.5 * (i / 3) as f32); let k = i as u16;
                     v.push(Node { act: Some(Act::Font(*f)), ..glass(41 + k, at(dx, dy, 208.0, 53.5), pane(*f == font), 12.0) });
                     v.push(Node { font: *f, ..text(130 + k, at(dx, dy + 4.0, 208.0, 28.0), "Phụ đề Việt", 18.0, 1.0) }); v.push(text(136 + k, at(dx, dy + 32.0, 208.0, 16.0), f.name(), 11.0, 0.95)); },
@@ -581,11 +594,22 @@ impl Ui {
             Act::Usual(k) => { let mut p = s.prefs.lock().unwrap(); match k { LOUD => { p.loud = 100; s.loud.store(100, Relaxed); } KEEP => { p.keep = None; *s.tried_at.lock().unwrap() = Some(Instant::now()); } _ => (p.tone, p.light) = (0, false) } drop(p); s.log(format!("usual {k}")); self.dirty = Some(Instant::now()); }
             Act::Reply(r) => {
                 // The chosen language is also the interface's: menus and labels follow it. German has no interface translation yet, so the menus stay as they were.
-                { let mut p = s.prefs.lock().unwrap(); p.reply = r.into(); if i18n::LANGS.iter().any(|l| l.0 == r) { p.lang = r.into(); } }
+                let ui = { let mut p = s.prefs.lock().unwrap(); p.reply = r.into(); if i18n::LANGS.iter().any(|l| l.0 == r) { p.lang = r.into(); } p.lang.clone() };
+                s.log(format!("language ui_lang={ui} reply={r} slot_id=- resolved_voice=- provider=-"));
                 s.write_live(); self.dirty = Some(Instant::now());
+            }
+            Act::Slot(male) => {
+                let (ui, r) = { let p = s.prefs.lock().unwrap(); (p.lang.clone(), p.reply.clone()) };
+                if let Some((_, sl)) = self.slots.iter().find(|(l, _)| *l == r) {
+                    let sl = &sl[if male { 0 } else { 1 }];
+                    s.log(format!("voice_pick ui_lang={ui} slot_id={r}:{} resolved_voice={} provider={}", if male { "male" } else { "female" }, sl.voice, sl.provider));
+                    let mut say = Say::asked(voices::sample(&r).to_string()); say.lang = r.clone(); say.who = Some((0, Some(male), true)); let _ = self.say.send(say);
+                }
+                self.dirty = Some(Instant::now());
             }
             Act::Voice(v) => {
                 { let mut p = s.prefs.lock().unwrap(); p.voice = v.clone(); p.match_voices = false; } self.dirty = Some(Instant::now()); s.sampling.store(true, Relaxed);
+                s.log(format!("voice_pick ui_lang={} slot_id=vi:{v} resolved_voice={v} provider=native", s.prefs.lock().unwrap().lang));
                 // The introduction is in the chosen reply language when it is one of the seven; otherwise in Vietnamese.
                 let r = s.prefs.lock().unwrap().reply.clone(); let lang = if ["en", "zh", "de", "ja", "fr", "ko"].contains(&r.as_str()) { r } else { "vi".to_string() };
                 let text = match lang.as_str() { "en" => format!("Hello, I'm {v}."), "zh" => format!("你好，我是{v}。"), "de" => format!("Hallo, ich bin {v}."), "ja" => format!("こんにちは、{v}です。"), "fr" => format!("Bonjour, je suis {v}."), "ko" => format!("안녕하세요, 저는 {v}입니다."), _ => format!("Xin chào, tôi là {v}.") };

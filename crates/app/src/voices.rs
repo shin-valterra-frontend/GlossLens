@@ -24,6 +24,28 @@ pub fn piper_voice(reg: &Value, lang: &str, male: Option<bool>) -> Result<String
     Ok(id.to_string())
 }
 
+/// One voice slot of the grid: for one gender of a foreign language. `provider` is "piper", "locked" (its Piper voice is off by default and the system voice stands in), "os" or "none"; `voice` is the Piper id or the system voice's name; `single` when the system has only the other gender.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slot { pub male: bool, pub provider: &'static str, pub voice: String, pub single: bool }
+
+/// The grid's two slots for a language, male first. `os(male)` is the system voice for a gender, with whether it is male when known.
+pub fn slots(reg: &Value, lang: &str, os: &dyn Fn(bool) -> Option<(String, Option<bool>)>) -> [Slot; 2] {
+    [true, false].map(|male| {
+        let sys = os(male);
+        let name = sys.as_ref().map(|s| s.0.clone()).unwrap_or_default();
+        let single = matches!(sys, Some((_, Some(g))) if g != male);
+        let provider = match piper_voice(reg, lang, Some(male)) {
+            Ok(id) => return Slot { male, provider: "piper", voice: id, single },
+            Err(r) if r.starts_with("disabled_default:") => "locked",
+            Err(_) => "os",
+        };
+        Slot { male, provider: if sys.is_none() { "none" } else { provider }, voice: name, single }
+    })
+}
+
+/// A short hello in the language, played when its voice slot is chosen.
+pub fn sample(lang: &str) -> &'static str { match lang { "zh" => "你好。", "de" => "Hallo.", "ja" => "こんにちは。", "fr" => "Bonjour.", "ko" => "안녕하세요.", _ => "Hello." } }
+
 /// One log line for a foreign sentence that falls back to the system voice `os` (name, male or None when unknown).
 pub fn line(lang: &str, male: Option<bool>, os: Option<(String, Option<bool>)>, reason: &str) -> String {
     let want = match male { Some(true) => "male", Some(false) => "female", None => "any" };
@@ -67,6 +89,24 @@ mod tests {
     fn unknown_language_has_no_entry() {
         assert_eq!(piper_voice(&reg(), "es", Some(true)), Err("no_registry_entry".into()));
         assert_eq!(piper_voice(&Value::Null, "en", None), Err("no_registry_entry".into()));
+    }
+
+    #[test]
+    fn slots_show_piper_locked_single_and_none() {
+        let r = reg();
+        let heami = |_: bool| Some(("Heami".to_string(), Some(false)));
+        let [m, f] = slots(&r, "ko", &heami);
+        assert_eq!((m.provider, m.single, m.voice.as_str()), ("locked", true, "Heami"));
+        // Heami is a female voice, so the female slot has a voice of its own; only the male slot is served by it.
+        assert_eq!((f.provider, f.single), ("locked", false));
+        let [m, _] = slots(&r, "de", &|m| Some((if m { "Stefan" } else { "Hedda" }.to_string(), Some(m))));
+        assert_eq!((m.provider, m.voice.as_str(), m.single), ("piper", "de_DE-thorsten-medium", false));
+        let [m, _] = slots(&r, "fr", &|_| Some(("Hortense".into(), Some(false))));
+        assert_eq!((m.provider, m.single), ("locked", true));
+        let [m, _] = slots(&r, "en", &|m| Some((if m { "David" } else { "Zira" }.to_string(), Some(m))));
+        assert_eq!((m.provider, m.single), ("locked", false));
+        let [m, f] = slots(&r, "es", &|_| None);
+        assert_eq!((m.provider, f.provider), ("none", "none"));
     }
 
     #[test]
