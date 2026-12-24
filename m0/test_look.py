@@ -6,7 +6,7 @@ page = Image.new("RGB", (W, H), "#cfd6dd"); page.paste(Image.open(sys.argv[1]).c
 langs = "languages" in sys.argv; reading = "listening" not in sys.argv; wait = [dict(near=1)] * 24 if reading else [dict(near=1)] * 4; shots = []
 if "aloud" in sys.argv: shots += [dict(name="aloud", aloud=True)] + [dict(near=1)] * 60
 elif langs:
-    wait = wait[:12]; shots += [dict(name=f"{l}_{n}", lang=l, tone=0, emphasis=0, style=int(os.environ.get("KD_STYLE", "0")), **x) for l in "vi en zh hi es ar fr pt ru ja ko".split() for n, x in (("page", dict(panel=False)), ("voices", dict(panel=True, tab=0)), ("languages", dict(panel=True, tab=3)))]
+    wait = wait[:12]; shots += [dict(name=f"{l}_{n}", lang=l, tone=int(os.environ.get("KD_TONE", "0")), emphasis=0, style=int(os.environ.get("KD_STYLE", "0")), loud=int(os.environ.get("KD_LOUD", "100")), keep=int(os.environ.get("KD_KEEP", "25")), **x) for l in "vi en zh hi es ar fr pt ru ja ko".split() for n, x in (("page", dict(panel=False)), ("voices", dict(panel=True, tab=0)), ("languages", dict(panel=True, tab=3)))]
 elif reading:
     shots += [dict(name=f"e{i}_{t}", tone=t, emphasis=i, ideas=True) for i in range(9) for t in (0, -100)] + [dict(name=f"e0_{t}", tone=t, emphasis=0) for t in (-30, -60, 30, 100)] + [dict(name="e8_100", tone=100, emphasis=8), dict(name="both", tone=0, emphasis=0, view=1), dict(name="original", view=2), dict(name="bare", view=0, tone=0, bare=True), dict(name="bare_dark", tone=-100)]
 else:
