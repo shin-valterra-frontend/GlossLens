@@ -27,7 +27,7 @@ pub fn run(s: Arc<Shared>, rx: Receiver<Say>) {
 fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cast) -> std::io::Result<()> {
     let mut child = worker(s, "tts.py")?;
     // The registry is read once per session; each language and gender is logged once when it falls back to a system voice.
-    let reg = crate::voices::load(&s.root); let mut logged = std::collections::HashSet::new(); let mut piper: Option<Piper> = None;
+    let reg = crate::voices::load(&s.root); let mut logged = std::collections::HashSet::new(); let mut piper: Option<Piper> = None; let mut own: Option<Piper> = None;
     let (mut stdin, mut out) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
     let (ftx, frx) = channel();
     std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if ftx.send(f).is_err() { break; } });
@@ -54,9 +54,18 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
                 tts::Decision::DropAudioKeepSub => { s.log(format!("voice {} dropped, age {age}ms", x.id)); s.edit(|t| if t.id == x.id { t.skipped = true }); }
                 tts::Decision::Speak { .. } if x.lang != "vi" => {
                     let male = x.who.and_then(|w| w.1);
+                    let p = s.prefs.lock().unwrap().clone();
+                    if !p.clone { if let Some(mut c) = own.take() { sys::kill(&mut c.child); } }
+                    // "Giọng của tôi" speaks English only; other languages say so once and keep the usual voices.
+                    let clone_ok = p.clone && (x.lang == "en" || { fallback(s, &mut logged, &x.lang, male, "clone_unsupported"); false }) && {
+                        match worker_sentence(s, &mut own, clone_start, (CLONE_FIRST_TIMEOUT_MS, CLONE_TIMEOUT_MS), x.id as u32, &x.text, "") {
+                            Ok(a) => { s.log(format!("reply {} in {}, {} ms of sound, clone", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); true }
+                            Err(e) => { fallback(s, &mut logged, &x.lang, male, &format!("clone_error:{e}")); false }
+                        }
+                    };
                     // The Piper voice of the registry when it is enabled; otherwise, or when Piper fails, the system voice.
                     let ready_set = s.piper_ok.lock().unwrap().clone(); let ready = |id: &str| ready_set.as_ref().is_some_and(|set| set.contains(id));
-                    let sent = match crate::voices::usable(&reg, &x.lang, male, &ready) {
+                    let sent = clone_ok || match crate::voices::usable(&reg, &x.lang, male, &ready) {
                         Ok(id) => match piper_sentence(s, &mut piper, x.id as u32, &x.text, &id) {
                             Ok(a) => { s.log(format!("reply {} in {}, {} ms of sound, piper {id}", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); true }
                             Err(e) => { fallback(s, &mut logged, &x.lang, male, &format!("piper_error:{e}")); false }
@@ -110,11 +119,30 @@ struct Piper { child: std::process::Child, stdin: std::process::ChildStdin, fram
 
 /// One sentence with a Piper voice of the registry, at 48 kHz mono. A failure or a stall stops the worker; the next sentence starts a new one.
 fn piper_sentence(s: &Arc<Shared>, piper: &mut Option<Piper>, id: u32, text: &str, voice: &str) -> Result<Vec<f32>, String> {
+    worker_sentence(s, piper, piper_start, (PIPER_FIRST_TIMEOUT_MS, PIPER_TIMEOUT_MS), id, text, voice)
+}
+
+fn piper_start(s: &Shared) -> std::io::Result<std::process::Child> { worker(s, "piper_worker.py") }
+
+/// "Giọng của tôi": the owner's voice for English. Its worker starts only when that switch is on; its models load with the first sentence.
+const CLONE_FIRST_TIMEOUT_MS: u64 = 40000;
+const CLONE_TIMEOUT_MS: u64 = 20000;
+fn clone_start(s: &Shared) -> std::io::Result<std::process::Child> {
+    let py = s.root.join("data/clone-env/Scripts/python.exe");
+    if !py.is_file() { return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no clone-env")); }
+    let err = std::fs::File::create(s.root.join("data/cloning_worker.log"))?;
+    let mut c = std::process::Command::new(py);
+    c.args(["-X", "utf8"]).arg(s.root.join("workers/cloning_worker.py")).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(err);
+    sys::spawn(&mut c)
+}
+
+/// One sentence from a worker process, started on the first use. A failure or a stall stops it; the next sentence starts a new one.
+fn worker_sentence(s: &Arc<Shared>, piper: &mut Option<Piper>, start: fn(&Shared) -> std::io::Result<std::process::Child>, (first, steady): (u64, u64), id: u32, text: &str, voice: &str) -> Result<Vec<f32>, String> {
     let r = (|| -> Result<Vec<f32>, String> {
         // A worker that has just started loads its models with the first sentence: that one may take longer.
-        let mut wait = Duration::from_millis(PIPER_TIMEOUT_MS);
-        if piper.is_none() { wait = Duration::from_millis(PIPER_FIRST_TIMEOUT_MS);
-            let mut child = worker(s, "piper_worker.py").map_err(|e| e.to_string())?;
+        let mut wait = Duration::from_millis(steady);
+        if piper.is_none() { wait = Duration::from_millis(first);
+            let mut child = start(s).map_err(|e| e.to_string())?;
             let stdin = child.stdin.take().unwrap(); let mut out = BufReader::new(child.stdout.take().unwrap());
             let (tx, frames) = channel();
             std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if tx.send(f).is_err() { break; } });

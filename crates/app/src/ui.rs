@@ -31,7 +31,7 @@ const ROUND: f32 = 26.0; const FOOT: f32 = 46.0; const STRIP: (f32, f32) = (736.
 const LOUD: u8 = 0; const KEEP: u8 = 1; const TONE: u8 = 2;
 
 #[derive(Clone, PartialEq)]
-enum Act { Style(u8), Pair, Wake(Wake), Look(String), Font(Font), Voice(String), /** a voice slot of a foreign language: male or female, previewed */ Slot(bool), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), /** the slider beside the reading glass: its tone, -100 at the foot to +100 at the top */ Tone, Drag }
+enum Act { Style(u8), Pair, Wake(Wake), Look(String), Font(Font), Voice(String), /** a voice slot of a foreign language: male or female, previewed */ Slot(bool), /** "Giọng của tôi": the owner's voice for English */ Own, Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), /** the slider beside the reading glass: its tone, -100 at the foot to +100 at the top */ Tone, Drag }
 /// Holding the card itself, not one of its edges.
 const MOVE: u8 = 16;
 /// Value, 0 to 100, for a pointer at this distance from a knob's middle. In the gap at the bottom it stays at the end it is at, so it cannot jump to the other.
@@ -304,6 +304,7 @@ impl Ui {
                     // A language other than Vietnamese shows its own two voices, with where each comes from; choosing one plays a sample in it.
                     if FOREIGN.contains(&p.reply.as_str()) { let sl = self.slot_grid(&p.reply);
                         for (i, sl) in sl.iter().enumerate() { tile(i + 1, false, Act::Slot(sl.male), &i18n::tr(&p.lang, if sl.male { "Nam" } else { "Nữ" }), &i18n::tr(&p.lang, &badge(sl))); }
+                        if p.reply == "en" { tile(3, p.clone, Act::Own, "Giọng của tôi", "giọng bạn"); }
                     } else {
                         for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate().take(13) { let on = !p.match_voices && o.name == p.voice; let busy = on && self.s.sampling.load(Relaxed);
                             tile(i + 1, on, Act::Voice(o.name.clone()), &if busy { format!("♪ {}", o.name) } else { o.name.clone() }, &format!("{} · {}", i18n::tr(&p.lang, if o.gender == Male { "Nam" } else { "Nữ" }), i18n::tr(&p.lang, match o.region { North => "Bắc", Central => "Trung", South => "Nam bộ" }))); }
@@ -590,6 +591,7 @@ impl Ui {
             Act::Menus => { let mut p = s.prefs.lock().unwrap(); p.skip_menus = !p.skip_menus; self.dirty = Some(Instant::now()); self.watcher.again(); }
             Act::Style(k) => { s.prefs.lock().unwrap().style = k; (self.t.veil.dark, self.t.veil.light) = palette(k, self.base); self.dirty = Some(Instant::now()); }
             Act::Pair => { { let mut p = s.prefs.lock().unwrap(); p.pair = !p.pair; } s.write_live(); self.dirty = Some(Instant::now()); }
+            Act::Own => { { let mut p = s.prefs.lock().unwrap(); p.clone = !p.clone; } s.write_live(); s.log(format!("voice_pick provider=clone state={}", if s.prefs.lock().unwrap().clone { "on" } else { "off" })); self.dirty = Some(Instant::now()); }
             Act::Match => { let mut p = s.prefs.lock().unwrap(); p.match_voices = !p.match_voices; s.log(format!("match={}", p.match_voices)); self.dirty = Some(Instant::now()); }
             Act::Aloud => { if self.aloud.take().is_some() { s.sampling.store(false, Relaxed); } else { self.aloud = Some(vec![]); } s.log(format!("aloud={}", self.aloud.is_some())); }
             Act::Lang(k) => { s.prefs.lock().unwrap().lang = k.into(); s.log(format!("lang={k}")); self.dirty = Some(Instant::now()); }

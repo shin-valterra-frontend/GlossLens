@@ -2,6 +2,7 @@
 
 ## Chưa phát hành
 
+- Thêm "Giọng của tôi": đọc tiếng Anh bằng giọng của chính bạn (từ một mẫu giọng trên máy bạn). Mặc định tắt; khi bật mới khởi động worker riêng, chỉ dùng tiếng Anh, khi lỗi thì quay về giọng thường. Mẫu giọng và worker không đi kèm bản phát hành.
 - Chỉ dịch và đọc tiếng nguồn trong danh sách: Việt, Anh, Trung, Đức, Nhật, Pháp, Hàn. Ngôn ngữ khác được bỏ qua: không dịch, không đọc, không phủ nền; khối đang đọc giữ chữ gốc. Nghe dùng mã ngôn ngữ của whisper; Đang đọc nhờ model dịch đoán mã ngôn ngữ, không có với model Index.
 - Nội dung dịch và giọng đọc vẫn là tiếng Việt: danh sách trên chỉ áp dụng cho tiếng nguồn.
 - Nút bật tắt (Nghe/Đọc, Nhấn từ, Bỏ menu): bật thì xanh sáng, tắt thì tím đỏ.
