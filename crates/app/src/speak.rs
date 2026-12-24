@@ -58,6 +58,8 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
                     if let (true, Some((who, man, sure))) = (p.match_voices, x.who) {
                         let male: Vec<_> = all.iter().map(|v| v.precision.is_none_or(|q| q == c.tts_voice.precision).then_some(v.gender == config::Gender::Male)).collect();
                         n = cast.voice(&male, n, who, man, sure);
+                        // The gate: a settled speaker must not hear a voice of the other gender. Logged so that a mismatch can be found in data/app.log.
+                        if sure && man != Some(all[n].gender == config::Gender::Male) { s.log(format!("giọng {} khác giới với người nói {who}", all[n].name)); }
                     }
                     let v = &all[n];
                     // Behind already: a slow reader goes at least as fast as the others, within the same limit.

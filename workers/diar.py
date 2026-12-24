@@ -153,11 +153,14 @@ class People:
             far = lambda p: sec >= 0.5 and p.n >= 0.8 and abs(z) > 2.5 and (z > 0) != (p.sum > 0) and abs(z - p.mean()) > (4.5 if abs(p.mean()) > 1 else 6.0)
             if far(p): p = min((q for q in mine if not far(q)), key=lambda q: abs(z - q.mean()), default=None) or (self._new(s) if abs(z) * sec > 2 else p)
             elif len(mine) > 1 and sec >= 0.5: p = min(mine, key=lambda q: abs(z - q.mean()) - (1.0 if q is p else 0.0))
-        w = min(sec, 4.0); p.sum += max(-5.0, min(5.0, z)) * w; p.n += w
-        if abs(p.sum) >= (self.SETTLED if p.sure is None else self.TURNED) and p.n >= 1: p.sure = p.sum > 0
+        # A stretch of under 0.6 s of voice, or one over music or noise (sex() counts only clean voiced frames), says too little to count.
+        if sec >= 0.6:
+            w = min(sec, 4.0); p.sum += max(-5.0, min(5.0, z)) * w; p.n += w
+            if abs(p.sum) >= (self.SETTLED if p.sure is None else self.TURNED) and p.n >= 1: p.sure = p.sum > 0
         return self._tell(p, b)
     def _new(self, s): p = Person(s); self.all.append(p); return p
     def _tell(self, p, at=None):
         if p is None: return self.round * 100, None, False
         if at is not None: p.at = at; self.last = p
-        w = p.woman(); return self.round * 100 + min(self.all.index(p), 99), None if w is None else "female" if w else "male", p.sure is not None
+        # Only a settled gender is told. An unsure one is "unknown": the voice is not chosen by it, and it is fixed when it settles.
+        return self.round * 100 + min(self.all.index(p), 99), None if p.sure is None else "female" if p.sure else "male", p.sure is not None
