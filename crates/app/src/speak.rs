@@ -49,7 +49,8 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
         else { warm_failed = false; if let Some(mut c) = own.take() { sys::kill(&mut c.child); } }
         // The worker reports ready when its models are loaded; read that here, so a preview knows the worker can be used.
         if let Some(w) = own.as_mut() { if !w.ready { while let Ok((_, n, _)) = w.frames.try_recv() { if n == -1 { w.ready = true; } } } }
-        if !s.may_speak() {
+        // A preview chosen by hand plays even when the app is not listening: only the other sounds are dropped then.
+        if !s.may_speak() && !queue.iter().any(|y| y.preview > 0) {
             if now.take().is_some() { stdin.write_all(b"{\"cancel\": true}\n")?; stdin.flush()?; }
             queue.clear(); play.lock().unwrap().clear();
         }
