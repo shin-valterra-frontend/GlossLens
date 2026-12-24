@@ -76,6 +76,9 @@ if ($out -notmatch '"ready"' -or $out -match '"error"') { Write-Host $out; Stop-
 Remove-Item -LiteralPath $T -Recurse -Force
 if (-not $NoShortcut) {
     $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'GlossLens.lnk'))
-    $s.TargetPath = "$R\bin\glosslens.exe"; $s.WorkingDirectory = $R; $s.IconLocation = "$R\assets\glosslens.ico"; $s.Save()
+    # The copy that was just built or checked: dist first (the one the owner runs), then bin. A shortcut to a missing file shows no icon.
+    $exe = @("$R\dist\glosslens.exe", "$R\bin\glosslens.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $exe) { Stop-With "Không thấy glosslens.exe để tạo lối tắt." }
+    $s.TargetPath = $exe; $s.WorkingDirectory = (Split-Path $exe); $s.IconLocation = "$R\assets\glosslens.ico"; $s.Save()
 }
 Write-Host "`nXong. Mở GlossLens trên màn hình." -ForegroundColor Green
