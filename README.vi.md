@@ -158,6 +158,8 @@ Mã nguồn theo [giấy phép MIT](LICENSE). Những phần tải về lúc cà
 | [MOSS-Audio-Tokenizer-Nano](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX) | Apache 2.0 | Được |
 | [Ollama](https://github.com/ollama/ollama) | MIT | Được |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [pywhispercpp](https://github.com/absadiki/pywhispercpp) (Mac) | MIT | Được |
+| [Piper](https://github.com/OHF-Voice/piper1-gpl) (`piper-tts`) và dữ liệu espeak-ng | GPL-3.0-or-later | Đọc giấy phép riêng. Chạy trong tiến trình con riêng (`workers/piper_worker.py`), không link vào app MIT |
+| Giọng Piper trong `data/voices` (xem `voice_registry.json`) | CC0 hoặc CC BY, theo từng giọng | Đọc thẻ model của từng giọng. Giọng có giấy phép khác (NC, AGPL, chưa rõ) mặc định tắt |
 | cuBLAS, cuDNN | NVIDIA | Đọc giấy phép riêng |
 | Be Vietnam Pro, Montserrat, Barlow, Playfair Display, Cormorant Garamond | SIL OFL 1.1 | Được |
 

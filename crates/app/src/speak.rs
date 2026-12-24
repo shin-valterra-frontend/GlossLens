@@ -27,7 +27,7 @@ pub fn run(s: Arc<Shared>, rx: Receiver<Say>) {
 fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cast) -> std::io::Result<()> {
     let mut child = worker(s, "tts.py")?;
     // The registry is read once per session; each language and gender is logged once when it falls back to a system voice.
-    let reg = crate::voices::load(&s.root); let mut logged = std::collections::HashSet::new();
+    let reg = crate::voices::load(&s.root); let mut logged = std::collections::HashSet::new(); let mut piper: Option<Piper> = None;
     let (mut stdin, mut out) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
     let (ftx, frx) = channel();
     std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if ftx.send(f).is_err() { break; } });
@@ -54,11 +54,18 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
                 tts::Decision::DropAudioKeepSub => { s.log(format!("voice {} dropped, age {age}ms", x.id)); s.edit(|t| if t.id == x.id { t.skipped = true }); }
                 tts::Decision::Speak { .. } if x.lang != "vi" => {
                     let male = x.who.and_then(|w| w.1);
-                    if logged.insert((x.lang.clone(), male)) { s.log(crate::voices::line(&reg, &x.lang, male, sys::os_voice(&x.lang, male))); }
-                    match foreign(&x.text, &x.lang, male) {
+                    // The Piper voice of the registry when it is enabled; otherwise, or when Piper fails, the system voice.
+                    let sent = match crate::voices::piper_voice(&reg, &x.lang, male) {
+                        Ok(id) => match piper_sentence(s, &mut piper, x.id as u32, &x.text, &id) {
+                            Ok(a) => { s.log(format!("reply {} in {}, {} ms of sound, piper {id}", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); true }
+                            Err(e) => { fallback(s, &mut logged, &x.lang, male, &format!("piper_error:{e}")); false }
+                        },
+                        Err(reason) => { fallback(s, &mut logged, &x.lang, male, &reason); false }
+                    };
+                    if !sent { match foreign(&x.text, &x.lang, male) {
                     Ok(a) => { s.log(format!("reply {} in {}, {} ms of sound", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); }
                     Err(e) => { s.log(format!("reply voice: {e}")); s.edit(|t| { t.vi.clear(); t.status = e }); }
-                    }
+                    } }
                 },
                 tts::Decision::Speak { tempo } => {
                     let p = s.prefs.lock().unwrap().clone(); let all = &c.tts_voice.voices; let mut n = all.iter().position(|v| v.name == p.voice).unwrap();
@@ -92,6 +99,40 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
         }
     }
     drop(stdin); std::thread::sleep(Duration::from_millis(200)); sys::kill(&mut child); Ok(())
+}
+
+/// The Piper worker is a separate process (GPL-3.0 code, kept out of this binary). Its frames arrive on a channel so that a stall can be timed out.
+const PIPER_TIMEOUT_MS: u64 = 8000;
+struct Piper { child: std::process::Child, stdin: std::process::ChildStdin, frames: Receiver<(u32, i32, Vec<f32>)> }
+
+/// One sentence with a Piper voice of the registry, at 48 kHz mono. A failure or a stall stops the worker; the next sentence starts a new one.
+fn piper_sentence(s: &Arc<Shared>, piper: &mut Option<Piper>, id: u32, text: &str, voice: &str) -> Result<Vec<f32>, String> {
+    let r = (|| -> Result<Vec<f32>, String> {
+        if piper.is_none() {
+            let mut child = worker(s, "piper_worker.py").map_err(|e| e.to_string())?;
+            let stdin = child.stdin.take().unwrap(); let mut out = BufReader::new(child.stdout.take().unwrap());
+            let (tx, frames) = channel();
+            std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if tx.send(f).is_err() { break; } });
+            *piper = Some(Piper { child, stdin, frames });
+        }
+        let p = piper.as_mut().unwrap();
+        writeln!(p.stdin, "{}", serde_json::json!({"id": id, "text": text, "voice": voice})).map_err(|e| e.to_string())?;
+        p.stdin.flush().map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        loop { match p.frames.recv_timeout(Duration::from_millis(PIPER_TIMEOUT_MS)) {
+            Ok((i, n, a)) if i == id => match n { 0 => return Ok(out), n if n > 0 => out.extend(a), _ => return Err("worker failed".into()) },
+            Ok(_) => {}   // the ready frame
+            Err(RecvTimeoutError::Timeout) => return Err("timeout".into()),
+            Err(RecvTimeoutError::Disconnected) => return Err("worker stopped".into()),
+        } }
+    })();
+    if r.is_err() { if let Some(mut p) = piper.take() { sys::kill(&mut p.child); } }
+    r
+}
+
+/// Logs why a foreign sentence uses the system voice, once per language and gender.
+fn fallback(s: &Arc<Shared>, logged: &mut std::collections::HashSet<(String, Option<bool>)>, lang: &str, male: Option<bool>, reason: &str) {
+    if logged.insert((lang.to_string(), male)) { s.log(crate::voices::line(lang, male, sys::os_voice(lang, male), reason)); }
 }
 
 /// Speaks another language with a voice installed in the system. 48 kHz mono.

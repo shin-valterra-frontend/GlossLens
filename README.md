@@ -160,6 +160,8 @@ The source code is under the [MIT license](LICENSE). Parts downloaded during set
 | [MOSS-Audio-Tokenizer-Nano](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX) | Apache 2.0 | Yes |
 | [Ollama](https://github.com/ollama/ollama) | MIT | Yes |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [pywhispercpp](https://github.com/absadiki/pywhispercpp) (Mac) | MIT | Yes |
+| [Piper](https://github.com/OHF-Voice/piper1-gpl) (`piper-tts`) and espeak-ng data | GPL-3.0-or-later | Read its license. It runs as a separate worker process (`workers/piper_worker.py`), not linked into the MIT app |
+| Piper voices in `data/voices` (see `voice_registry.json`) | CC0 or CC BY, per voice | Read each model card. Voices with other licences (NC, AGPL, unknown) are disabled by default |
 | cuBLAS, cuDNN | NVIDIA | Read its license |
 | Be Vietnam Pro, Montserrat, Barlow, Playfair Display, Cormorant Garamond | SIL OFL 1.1 | Yes |
 
