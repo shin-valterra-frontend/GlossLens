@@ -271,7 +271,7 @@ impl Ui {
                     // One row: the language the subtitles and the voice go to. The source is recognised by itself.
                     const OUT: [&str; 7] = ["vi", "en", "zh", "de", "ja", "fr", "ko"];
                     v.push(Node { left: true, ..text(130, at(176.0, 300.0, 680.0, 16.0), &i18n::tr(&p.lang, "Đọc và dịch sang"), 11.5, 0.95) });
-                    v.push(Node { label: i18n::tr(&p.lang, "Hai người nói hai thứ tiếng"), px: 13.0, font, act: Some(Act::Pair), ..glass(270, at(176.0, 378.0, 340.0, 40.0), pane(p.pair), 12.0) });
+                    v.push(Node { label: i18n::tr(&p.lang, "Hai người nói hai thứ tiếng"), px: 13.0, font, act: Some(Act::Pair), ..glass(270, at(176.0, 376.0, 652.0, 44.0), pane(p.pair), 12.0) });
                     for (i, k) in OUT.into_iter().enumerate() { let name = if k == "de" { i18n::tr(&p.lang, "Tiếng Đức") } else { i18n::lang_name(&p.lang, k).to_string() }; v.push(Node { label: name, px: 13.0, font, act: Some(Act::Reply(k)), ..glass(260 + i as u16, at(176.0 + 94.0 * i as f32, 326.0, 88.0, 44.0), pane(k == p.reply || (k == "vi" && p.reply == "auto")), 12.0) }); } }
             }
         }
