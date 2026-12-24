@@ -123,6 +123,7 @@ impl Ui {
     }
     fn turn(&mut self, x: f32, y: f32) {
         let Some(k) = self.knob else { return }; let Some(n) = self.nodes().into_iter().find(|n| n.act == Some(Act::Knob(k))) else { return };
+        if n.rect[2] > n.rect[3] * 3.0 { self.set_knob(k, (x - n.rect[0]) / n.rect[2] * 100.0); return; }
         if let Some(v) = turn_to(x - n.rect[0] - n.rect[2] / 2.0, y - n.rect[1] - n.rect[3] / 2.0, self.knob_at(k)) { self.set_knob(k, v); }
     }
     /// Colour of a look, and of the letters on it.
@@ -242,18 +243,25 @@ impl Ui {
             v.push(Node { left: true, font: Font::Montserrat, ..text(22, at(26.0, 10.0, 240.0, 30.0), "GlossLens", 19.0, 1.0) });
             for (i, (k, name)) in [(0u8, "Tối"), (1, "Sáng"), (2, "Ấm")].into_iter().enumerate() { v.push(Node { label: i18n::tr(&p.lang, name), px: 12.0, font, act: Some(Act::Style(k)), ..glass(292 + i as u16, at(560.0 + 92.0 * i as f32, 9.0, 84.0, 26.0), if p.style == k { Pane::Chosen } else { Pane::Tile }, 12.0) }); }
             v.push(Node { left: true, ..text(23, at(150.0, 13.0, 400.0, 26.0), if self.access.contrast { sys::CONTRAST_ON } else { "Xoay núm để chỉnh, lăn chuột để chỉnh từng chút" }, 12.0, 0.92) });
-            // Three wells with a knob each; the middle one, the original sound, is the largest.
+            // Three bars, one for each setting: the voice's volume, the original sound, the glass's background. A bar is dragged or scrolled like a knob.
             let keep = p.keep.is_none(); let tone = self.tone();
-            for (k, dx, w, d, title, val, sub, act, usual) in [
-                (LOUD, 16.0, 252.0, 132.0, "Giọng Việt", if p.loud == 0 { "Tắt".into() } else { format!("{}%", p.loud) }, "độ to", "Đặt lại", p.loud == 100),
-                (KEEP, 280.0, 300.0, 156.0, "Tiếng gốc khi đọc", match self.s.keep().0 { 0 => "Tắt".into(), n => format!("{n}%") }, if self.s.keep().0 == 0 { "tiếng gốc" } else { "còn lại" }, "Tự động", keep),
-                (TONE, 592.0, 252.0, 132.0, if reading { "Nền kính" } else { "Nền phụ đề" }, if tone > 0 { format!("+{tone}") } else { tone.to_string() }, tone_name(tone, self.light()), "Đặt lại", tone == 0)] {
-                let i = k as u16; let mid = dx + w / 2.0; let c = 78.0 + 78.0 + 6.0; v.push(glass(110 + i, at(dx, 48.0, w, 232.0), Pane::Well, 18.0));
-                v.push(text(113 + i, at(dx, 56.0, w, 22.0), title, 14.0, 1.0));
-                if k == KEEP && !sys::CAN_DUCK { v.push(Node { wrap: true, ..text(116, at(dx + 20.0, 110.0, w - 40.0, 90.0), sys::NO_DUCK, 14.0, 0.9) }); continue; }
-                v.push(Node { key: 81 + i, rect: at(mid - d / 2.0, c - d / 2.0, d, d), skin: Skin::Flat(ARC[k as usize][0], 0.0), opacity: 1.0, art: Art::Knob(self.knob_at(k) / 100.0), act: Some(Act::Knob(k)), ..base.clone() });
-                let big = if k == KEEP { 24.0 } else { 20.0 }; v.push(text(116 + i, at(mid - 36.0, c - big + 1.0, 72.0, big + 8.0), &val, big, 1.0)); v.push(text(119 + i, at(mid - 32.0, c + 6.0, 64.0, 19.0), sub, if k == KEEP { 10.5 } else { 9.5 }, 0.85));
-                v.push(Node { label: act.into(), px: 12.5, act: Some(Act::Usual(k)), ..glass(84 + i, at(mid - 46.0, 243.0, 92.0, 28.0), if usual && k == KEEP { Pane::Chosen } else { Pane::Tile }, 9.0) });
+            for (k, title, val, act, usual) in [
+                (LOUD, "Giọng Việt", if p.loud == 0 { "Tắt".into() } else { format!("{}%", p.loud) }, "Đặt lại", p.loud == 100),
+                (KEEP, "Tiếng gốc khi đọc", match self.s.keep().0 { 0 => "Tắt".into(), n => format!("{n}%") }, "Tự động", keep),
+                (TONE, if reading { "Nền kính" } else { "Nền phụ đề" }, if tone > 0 { format!("+{tone}") } else { tone.to_string() }, "Đặt lại", tone == 0)] {
+                let i = k as u16; let (bx, by, bw) = (26.0, 52.0 + 74.0 * i as f32, 700.0); let raw_v = self.knob_at(k); let frac = (raw_v / 100.0).clamp(0.0, 1.0);
+                let r = at(bx, by + 30.0, bw * frac, 14.0);
+                v.push(text(113 + i, at(bx, by, 420.0, 22.0), title, 14.0, 1.0));
+                v.push(text(116 + i, at(bx + bw - 120.0, by, 120.0, 22.0), &val, 14.0, 1.0));
+                if k == KEEP && !sys::CAN_DUCK { v.push(Node { wrap: true, ..text(119 + i, at(bx, by + 30.0, 800.0, 40.0), sys::NO_DUCK, 13.0, 0.9) }); continue; }
+                let solid = |key: u16, r: [f32; 4], fill: Rgba, radius: f32| Node { key, rect: r, skin: Skin::Raw(Style { fill, border: [1.0, 1.0, 1.0, 0.18], top: [0.0; 4], bottom: [0.0; 4], shadow: [0.0, 0.0, 0.0, 0.25], label: [0.0; 4], shadow_y: 2.0, shadow_blur: 6.0, scale: 1.0, text_shadow: 0.0, depth: 0.0, sink: 0.0 }), radius, opacity: 1.0, ..base.clone() };
+                v.push(glass(110 + i, at(bx, by + 30.0, bw, 14.0), Pane::Well, 7.0));
+                // The filled part: emerald #00E676 at 90 %, drawn flat so the button colours do not change it.
+                v.push(solid(286 + i, r, [0.0, 230.0, 118.0, 0.9], 7.0));
+                v.push(glass(289 + i, at(bx + bw * frac - 11.0, by + 25.0, 22.0, 22.0), Pane::Tile, 11.0));
+                // Invisible grab area. It is a knob action, so its style would take the knob's light arc colours: opacity 0 keeps it off the screen.
+                v.push(Node { key: 81 + i, rect: at(bx, by + 22.0, bw, 30.0), skin: Skin::Flat([0.0; 4], 0.0), act: Some(Act::Knob(k)), opacity: 0.0, ..base.clone() });
+                v.push(Node { label: act.into(), px: 12.5, act: Some(Act::Usual(k)), ..glass(84 + i, at(bx + bw + 6.0, by + 26.0, 92.0, 28.0), if usual && k == KEEP { Pane::Chosen } else { Pane::Tile }, 9.0) });
             }
             // Pages on the left, what they hold on the right.
             v.push(glass(123, at(16.0, 292.0, 828.0, 132.0), Pane::Well, 18.0));
@@ -638,7 +646,7 @@ impl Ui {
     fn stage(&mut self, line: &str) {
         let v: serde_json::Value = serde_json::from_str(line).unwrap(); let (f, b) = (|k: &str| v[k].as_f64().map(|x| x as f32), |k: &str| v[k].as_bool());
         if let (Some(w), Some(h)) = (f("w"), f("h")) { self.set_size(w, h); }
-        { let mut p = self.s.prefs.lock().unwrap(); if let Some(x) = v["look"].as_str() { p.look = x.into(); } if let Some(x) = v["style"].as_u64() { p.style = x as u8; } if let Some(x) = v["font"].as_str() { p.font = x.into(); } if let Some(x) = v["voice"].as_str() { p.voice = x.into(); } }
+        { let mut p = self.s.prefs.lock().unwrap(); if let Some(x) = v["look"].as_str() { p.look = x.into(); } if let Some(x) = v["style"].as_u64() { p.style = x as u8; } if let Some(x) = v["loud"].as_u64() { p.loud = x as u8; } if let Some(x) = v["keep"].as_u64() { p.keep = Some(x as u8); } if let Some(x) = v["font"].as_str() { p.font = x.into(); } if let Some(x) = v["voice"].as_str() { p.voice = x.into(); } }
         if let Some(t) = f("tone") { self.set_tone(t as i8); } if let Some(k) = f("keep") { self.s.prefs.lock().unwrap().keep = (k >= 0.0).then_some(k as u8); } if let Some(x) = f("tab") { self.tab = x as u8; } if let Some(x) = f("loud") { self.s.prefs.lock().unwrap().loud = x as u8; } if let Some(x) = b("panel") { self.panel = x; } if let Some(x) = f("emphasis") { *self.s.prefs.lock().unwrap().marks_mut(self.reading()).0 = x as u8; } if let Some(x) = v["lang"].as_str() { self.s.prefs.lock().unwrap().lang = x.into(); } if b("aloud") == Some(true) { self.aloud = Some(vec![]); } if let Some(x) = b("ideas") { self.s.prefs.lock().unwrap().marks_mut(self.reading()).1[2] = x; } if let Some(x) = b("strip") { *self.s.prefs.lock().unwrap().marks_mut(self.reading()).2 = x; } if let Some(x) = f("view") { self.s.prefs.lock().unwrap().view = x as u8; } if let Some(x) = b("bare") { self.tucked = x; }
         for (k, a) in [("on", &self.s.on), ("mic", &self.s.mic), ("busy", &self.s.sampling)] { if let Some(x) = b(k) { a.store(x, Relaxed); } }
         self.near_at = Instant::now(); if let Some(x) = v["text"].as_str() { let x = x.to_string(); self.s.edit(|t| *t = Text { vi: x, ideas: v["idea"].as_str().map(String::from).into_iter().collect(), ..Default::default() }); }
