@@ -31,7 +31,7 @@ const ROUND: f32 = 26.0; const FOOT: f32 = 46.0; const STRIP: (f32, f32) = (736.
 const LOUD: u8 = 0; const KEEP: u8 = 1; const TONE: u8 = 2;
 
 #[derive(Clone, PartialEq)]
-enum Act { Pair, Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), /** the slider beside the reading glass: its tone, -100 at the foot to +100 at the top */ Tone, Drag }
+enum Act { Style(u8), Pair, Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), /** the slider beside the reading glass: its tone, -100 at the foot to +100 at the top */ Tone, Drag }
 /// Holding the card itself, not one of its edges.
 const MOVE: u8 = 16;
 /// Value, 0 to 100, for a pointer at this distance from a knob's middle. In the gap at the bottom it stays at the end it is at, so it cannot jump to the other.
@@ -50,6 +50,8 @@ fn mouse() -> (Point, bool) {
     if let Some(t) = std::env::var_os("KD_MOUSE").map(|f| (0..50).find_map(|_| std::fs::read_to_string(&f).ok()).unwrap_or_default()) { let v: Vec<i32> = t.split_whitespace().filter_map(|x| x.parse().ok()).collect(); if let [x, y, d] = v[..] { return (Point { x, y }, d != 0); } }
     sys::pointer()
 }
+/// The glass colours of the three styles: 0 the tokens' own (dark green, clear), 1 light blue, 2 warm amber. Text on each stays readable: dark on light, light on dark.
+fn palette(style: u8, base: ([f32; 3], [f32; 3])) -> ([f32; 3], [f32; 3]) { match style { 1 => ([20.0, 36.0, 62.0], [222.0, 236.0, 252.0]), 2 => ([44.0, 28.0, 14.0], [255.0, 238.0, 210.0]), _ => base } }
 fn tone_name(v: i8, light: bool) -> &'static str { match v { -100 => "Tối đặc", 100 => "Sáng đặc", 0 => "Kính trong", -99..=-56 => "Tối", 56..=99 => "Sáng", _ if light => "Sáng trong", _ => "Tối trong" } }
 #[derive(Clone)]
 enum Skin { /** body colour, text opacity */ Flat(Rgba, f32), Glass(Pane), /** exactly this */ Raw(Style) }
@@ -71,7 +73,7 @@ struct Gfx { win: Arc<Window>, surf: wgpu::Surface<'static>, conf: wgpu::Surface
 struct Anim { from: Style, to: Style, t0: Instant }
 
 pub struct Ui {
-    s: Arc<Shared>, t: Tokens, say: Sender<Say>, g: Option<Gfx>, anim: HashMap<u16, Anim>,
+    s: Arc<Shared>, t: Tokens, base: ([f32; 3], [f32; 3]), say: Sender<Say>, g: Option<Gfx>, anim: HashMap<u16, Anim>,
     hover: Option<u16>, down: Option<u16>, near: bool, near_at: Instant, through: bool, panel: bool, tucked: bool, pressed: bool,
     /// Edge being pulled: which, where the pointer was, and the card and window at that moment.
     grip: Option<(u8, Point, (f32, f32), PhysicalPosition<i32>)>, dirty: Option<Instant>, robot: bool, /** the tone slider is being dragged */ slider: bool,
@@ -91,8 +93,9 @@ pub struct Ui {
 }
 
 impl Ui {
-    pub fn new(s: Arc<Shared>, t: Tokens, say: Sender<Say>, page_out: Sender<Page>) -> Self {
-        Self { s, t, say, g: None, anim: HashMap::new(), hover: None, down: None, near: true, near_at: Instant::now(), through: false, panel: false, tucked: false, pressed: false,
+    pub fn new(s: Arc<Shared>, mut t: Tokens, say: Sender<Say>, page_out: Sender<Page>) -> Self {
+        let base = (t.veil.dark, t.veil.light); let style = s.prefs.lock().unwrap().style; (t.veil.dark, t.veil.light) = palette(style, base);
+        Self { s, t, base, say, g: None, anim: HashMap::new(), hover: None, down: None, near: true, near_at: Instant::now(), through: false, panel: false, tucked: false, pressed: false,
             shoot: None, knob: None, tab: 0, finger: None, shift: false, focus: false, slider_at: Cell::new(Instant::now()), slider_a: Cell::new(1.0), slider_seen: Cell::new(Instant::now()), page: std::env::var("KD_PAGE").ok(), step_at: Instant::now() + Duration::from_millis(2500),
             // Either names split by commas, or @file with one JSON object per line (see tools/make_demo.py).
             steps: std::env::var("KD_STEPS").map(|s| match s.strip_prefix('@') { Some(f) => std::fs::read_to_string(f).unwrap().lines().rev().map(String::from).collect(), None => s.split(',').rev().map(String::from).collect() }).unwrap_or_default(),
@@ -237,7 +240,8 @@ impl Ui {
                 v.push(glass(140 + i as u16, r, Pane::Glow([c[0], c[1], c[2], [0.34, 0.40, 0.34, 0.30][i]]), 0.0)); }
             v.push(glass(21, at(0.0, 0.0, PW, PH), Pane::Plate, 26.0));
             v.push(Node { left: true, font: Font::Montserrat, ..text(22, at(26.0, 10.0, 240.0, 30.0), "GlossLens", 19.0, 1.0) });
-            v.push(Node { left: true, ..text(23, at(150.0, 13.0, 560.0, 26.0), if self.access.contrast { sys::CONTRAST_ON } else { "Xoay núm để chỉnh, lăn chuột để chỉnh từng chút" }, 12.0, 0.92) });
+            for (i, (k, name)) in [(0u8, "Tối"), (1, "Sáng"), (2, "Ấm")].into_iter().enumerate() { v.push(Node { label: i18n::tr(&p.lang, name), px: 12.0, font, act: Some(Act::Style(k)), ..glass(292 + i as u16, at(560.0 + 92.0 * i as f32, 9.0, 84.0, 26.0), if p.style == k { Pane::Chosen } else { Pane::Tile }, 12.0) }); }
+            v.push(Node { left: true, ..text(23, at(150.0, 13.0, 400.0, 26.0), if self.access.contrast { sys::CONTRAST_ON } else { "Xoay núm để chỉnh, lăn chuột để chỉnh từng chút" }, 12.0, 0.92) });
             // Three wells with a knob each; the middle one, the original sound, is the largest.
             let keep = p.keep.is_none(); let tone = self.tone();
             for (k, dx, w, d, title, val, sub, act, usual) in [
@@ -543,6 +547,7 @@ impl Ui {
             Act::Stress(k) => { let mut p = s.prefs.lock().unwrap(); let what = p.marks_mut(self.reading()).1; what[k as usize] ^= true; s.log(format!("stress={what:?}")); drop(p); s.write_live(); self.dirty = Some(Instant::now()); }
             Act::Show(t) => self.lift = Some((t, Instant::now())),
             Act::Menus => { let mut p = s.prefs.lock().unwrap(); p.skip_menus = !p.skip_menus; self.dirty = Some(Instant::now()); self.watcher.again(); }
+            Act::Style(k) => { s.prefs.lock().unwrap().style = k; (self.t.veil.dark, self.t.veil.light) = palette(k, self.base); self.dirty = Some(Instant::now()); }
             Act::Pair => { { let mut p = s.prefs.lock().unwrap(); p.pair = !p.pair; } s.write_live(); self.dirty = Some(Instant::now()); }
             Act::Match => { let mut p = s.prefs.lock().unwrap(); p.match_voices = !p.match_voices; s.log(format!("match={}", p.match_voices)); self.dirty = Some(Instant::now()); }
             Act::Aloud => { if self.aloud.take().is_some() { s.sampling.store(false, Relaxed); } else { self.aloud = Some(vec![]); } s.log(format!("aloud={}", self.aloud.is_some())); }
@@ -633,7 +638,7 @@ impl Ui {
     fn stage(&mut self, line: &str) {
         let v: serde_json::Value = serde_json::from_str(line).unwrap(); let (f, b) = (|k: &str| v[k].as_f64().map(|x| x as f32), |k: &str| v[k].as_bool());
         if let (Some(w), Some(h)) = (f("w"), f("h")) { self.set_size(w, h); }
-        { let mut p = self.s.prefs.lock().unwrap(); if let Some(x) = v["look"].as_str() { p.look = x.into(); } if let Some(x) = v["font"].as_str() { p.font = x.into(); } if let Some(x) = v["voice"].as_str() { p.voice = x.into(); } }
+        { let mut p = self.s.prefs.lock().unwrap(); if let Some(x) = v["look"].as_str() { p.look = x.into(); } if let Some(x) = v["style"].as_u64() { p.style = x as u8; } if let Some(x) = v["font"].as_str() { p.font = x.into(); } if let Some(x) = v["voice"].as_str() { p.voice = x.into(); } }
         if let Some(t) = f("tone") { self.set_tone(t as i8); } if let Some(k) = f("keep") { self.s.prefs.lock().unwrap().keep = (k >= 0.0).then_some(k as u8); } if let Some(x) = f("tab") { self.tab = x as u8; } if let Some(x) = f("loud") { self.s.prefs.lock().unwrap().loud = x as u8; } if let Some(x) = b("panel") { self.panel = x; } if let Some(x) = f("emphasis") { *self.s.prefs.lock().unwrap().marks_mut(self.reading()).0 = x as u8; } if let Some(x) = v["lang"].as_str() { self.s.prefs.lock().unwrap().lang = x.into(); } if b("aloud") == Some(true) { self.aloud = Some(vec![]); } if let Some(x) = b("ideas") { self.s.prefs.lock().unwrap().marks_mut(self.reading()).1[2] = x; } if let Some(x) = b("strip") { *self.s.prefs.lock().unwrap().marks_mut(self.reading()).2 = x; } if let Some(x) = f("view") { self.s.prefs.lock().unwrap().view = x as u8; } if let Some(x) = b("bare") { self.tucked = x; }
         for (k, a) in [("on", &self.s.on), ("mic", &self.s.mic), ("busy", &self.s.sampling)] { if let Some(x) = b(k) { a.store(x, Relaxed); } }
         self.near_at = Instant::now(); if let Some(x) = v["text"].as_str() { let x = x.to_string(); self.s.edit(|t| *t = Text { vi: x, ideas: v["idea"].as_str().map(String::from).into_iter().collect(), ..Default::default() }); }

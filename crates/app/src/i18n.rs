@@ -100,6 +100,7 @@ const TEXT: &[Line] = &[
     ["Đọc và dịch sang", "Read and translate into", "朗读并翻译成", "पढ़ें और अनुवाद करें", "Leer y traducir a", "القراءة والترجمة إلى", "Lire et traduire en", "Ler e traduzir para", "Читать и переводить на", "読み上げと翻訳の言語", "읽기 및 번역 언어", "Lesen und übersetzen in"],
     ["Tiếng Đức", "German", "德语", "जर्मन", "Alemán", "الألمانية", "Allemand", "Alemão", "Немецкий", "ドイツ語", "독일어", "Deutsch"],
     ["Hai người nói hai thứ tiếng", "Two people, two languages", "两人两种语言", "दो लोग, दो भाषाएँ", "Dos personas, dos idiomas", "شخصان ولغتان", "Deux personnes, deux langues", "Duas pessoas, duas línguas", "Два человека, два языка", "二人が二言語で話す", "두 사람, 두 언어", "Zwei Personen, zwei Sprachen"],
+    ["Ấm", "Warm", "暖色", "गर्म", "Cálido", "دافئ", "Chaud", "Quente", "Тёплый", "暖色", "따뜻함", "Warm"],
     ["Nghe", "Listen", "听", "सुनें", "Escuchar", "استماع", "Écouter", "Ouvir", "Слушать", "聞く", "듣기", "Hören"],
 ];
 fn at(lang: &str) -> usize { LANGS.iter().position(|l| l.0 == lang).unwrap_or(0) }
