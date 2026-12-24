@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "allowlist": [
     "vi",
     "en",
@@ -9,6 +9,10 @@
     "fr",
     "ko"
   ],
+  "policy": {
+    "restricted_default": "disabled",
+    "note": "Voices with restricted=true are not loaded unless the user enables them. Their absence falls back to the OS voice and is logged."
+  },
   "ipc": {
     "engine": "piper_worker",
     "transport": "stdin_stdout_json",
@@ -48,7 +52,11 @@
           "onnx": "en/en_US-amy-medium.onnx",
           "config": "en/en_US-amy-medium.onnx.json",
           "model_card": "en/MODEL_CARD_en_US-amy-medium.md",
-          "license": "See URL (check card)",
+          "license": "See URL (dataset: MycroftAI/mimic3-voices, not verified)",
+          "license_status": "unverified",
+          "restricted": true,
+          "disabled_default": true,
+          "disabled_reason": "dataset licence not confirmed from the model card; web check found only a repo-level tag",
           "verified_gender": "unverified_female"
         },
         "male": {
@@ -58,6 +66,7 @@
           "model_card": "en/MODEL_CARD_en_US-ryan-medium.md",
           "license": "CC BY-NC-SA 4.0",
           "restricted": true,
+          "disabled_default": true,
           "verified_gender": "unverified_male"
         }
       }
@@ -103,6 +112,7 @@
           "model_card": "fr/MODEL_CARD_fr_FR-tom-medium.md",
           "license": "AGPLv3",
           "restricted": true,
+          "disabled_default": true,
           "verified_gender": "unverified_male"
         }
       }
@@ -118,6 +128,7 @@
           "model_card": "zh/MODEL_CARD_zh_CN-huayan-medium.md",
           "license": "Unknown (check card)",
           "restricted": true,
+          "disabled_default": true,
           "verified_gender": "female"
         },
         "male": {
@@ -152,6 +163,7 @@
           "model_card": "ja/MODEL_CARD_ja_JP-hi_fi_captain-medium.md",
           "license": "CC BY-NC-SA 4.0",
           "restricted": true,
+          "disabled_default": true,
           "speaker_count": 2,
           "verified_gender": "unknown"
         }
@@ -175,6 +187,7 @@
           "model_card": "ko/MODEL_CARD_ko_KR-kss-medium.md",
           "license": "CC BY-NC-SA 4.0",
           "restricted": true,
+          "disabled_default": true,
           "speaker_count": 1,
           "verified_gender": "unknown"
         }
