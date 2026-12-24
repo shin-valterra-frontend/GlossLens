@@ -104,12 +104,16 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
 
 /// The Piper worker is a separate process (GPL-3.0 code, kept out of this binary). Its frames arrive on a channel so that a stall can be timed out.
 const PIPER_TIMEOUT_MS: u64 = 8000;
+/// The first sentence of a new worker: the models are read from disk then.
+const PIPER_FIRST_TIMEOUT_MS: u64 = 40000;
 struct Piper { child: std::process::Child, stdin: std::process::ChildStdin, frames: Receiver<(u32, i32, Vec<f32>)> }
 
 /// One sentence with a Piper voice of the registry, at 48 kHz mono. A failure or a stall stops the worker; the next sentence starts a new one.
 fn piper_sentence(s: &Arc<Shared>, piper: &mut Option<Piper>, id: u32, text: &str, voice: &str) -> Result<Vec<f32>, String> {
     let r = (|| -> Result<Vec<f32>, String> {
-        if piper.is_none() {
+        // A worker that has just started loads its models with the first sentence: that one may take longer.
+        let mut wait = Duration::from_millis(PIPER_TIMEOUT_MS);
+        if piper.is_none() { wait = Duration::from_millis(PIPER_FIRST_TIMEOUT_MS);
             let mut child = worker(s, "piper_worker.py").map_err(|e| e.to_string())?;
             let stdin = child.stdin.take().unwrap(); let mut out = BufReader::new(child.stdout.take().unwrap());
             let (tx, frames) = channel();
@@ -120,7 +124,7 @@ fn piper_sentence(s: &Arc<Shared>, piper: &mut Option<Piper>, id: u32, text: &st
         writeln!(p.stdin, "{}", serde_json::json!({"id": id, "text": text, "voice": voice})).map_err(|e| e.to_string())?;
         p.stdin.flush().map_err(|e| e.to_string())?;
         let mut out = Vec::new();
-        loop { match p.frames.recv_timeout(Duration::from_millis(PIPER_TIMEOUT_MS)) {
+        loop { match p.frames.recv_timeout(wait) {
             Ok((i, n, a)) if i == id => match n { 0 => return Ok(out), n if n > 0 => out.extend(a), _ => return Err("worker failed".into()) },
             Ok(_) => {}   // the ready frame
             Err(RecvTimeoutError::Timeout) => return Err("timeout".into()),
