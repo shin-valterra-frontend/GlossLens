@@ -44,7 +44,6 @@ const TEXT: &[Line] = &[
     ["Xoay núm để chỉnh, lăn chuột để chỉnh từng chút", "Turn a knob, or use the wheel for small steps", "转动旋钮调节，滚轮可微调", "नॉब घुमाएँ, या बारीक बदलाव के लिए व्हील चलाएँ", "Gira el mando o usa la rueda para ajustes finos", "أدر المقبض، أو استخدم العجلة للضبط الدقيق", "Tournez le bouton, ou la molette pour affiner", "Gire o botão ou use a roda para ajustes finos", "Крутите ручку, колесом мыши — точнее", "つまみを回す。ホイールで微調整", "노브를 돌리거나 휠로 미세 조정", "Knopf drehen zum Einstellen, Mausrad für feine Schritte"],
     ["Âm lượng giọng", "Voice volume", "语音音量", "आवाज़ की मात्रा", "Volumen de voz", "مستوى الصوت", "Volume de la voix", "Volume da voz", "Громкость голоса", "音声の音量", "음성 음량", "Stimmlautstärke"],
     ["1 giọng", "1 voice", "1 个语音", "1 आवाज़", "1 voz", "صوت واحد", "1 voix", "1 voz", "1 голос", "1つの音声", "음성 1개", "1 Stimme"],
-    ["Tạm khóa", "Locked", "暂停", "रोका गया", "Bloqueado", "موقوف", "Suspendu", "Bloqueado", "Отключён", "保留中", "보류됨", "Gesperrt"],
     ["Chưa có giọng", "No voice", "暂无语音", "कोई आवाज़ नहीं", "Sin voz", "لا يوجد صوت", "Pas de voix", "Sem voz", "Нет голоса", "音声なし", "음성 없음", "Keine Stimme"],
     ["Tiếng gốc khi đọc", "Original sound", "朗读时的原声", "मूल आवाज़", "Sonido original", "الصوت الأصلي", "Son original", "Som original", "Исходный звук", "読み上げ中の原音", "낭독 중 원음", "Originalton beim Vorlesen"],
     ["Nền phụ đề", "Subtitle background", "字幕背景", "उपशीर्षक पृष्ठभूमि", "Fondo de subtítulos", "خلفية الترجمة", "Fond des sous-titres", "Fundo da legenda", "Фон субтитров", "字幕の背景", "자막 배경", "Untertitel-Hintergrund"],

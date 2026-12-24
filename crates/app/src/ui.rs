@@ -52,8 +52,8 @@ fn mouse() -> (Point, bool) {
 }
 /// The glass colours of the three styles: 0 the tokens' own (dark green, clear), 1 light blue, 2 warm amber. Text on each stays readable: dark on light, light on dark.
 /// What a slot of the voice grid says about its voice: from where it comes, and when only one voice stands for it.
-fn badge(s: &voices::Slot) -> &'static str {
-    match s.provider { "piper" => "Piper", "none" => "Chưa có giọng", _ if s.single => "1 giọng", "locked" => "Tạm khóa", _ => "OS" }
+fn badge(s: &voices::Slot) -> String {
+    match s.availability { "piper_ready" => "Piper".into(), "single_voice_fallback" => "1 giọng".into(), "os_fallback" => format!("OS · {}", s.voice), _ => "Chưa có giọng".into() }
 }
 fn palette(style: u8, base: ([f32; 3], [f32; 3])) -> ([f32; 3], [f32; 3]) { match style { 1 => ([20.0, 36.0, 62.0], [222.0, 236.0, 252.0]), 2 => ([44.0, 28.0, 14.0], [255.0, 238.0, 210.0]), _ => base } }
 fn tone_name(v: i8, light: bool) -> &'static str { match v { -100 => "Tối đặc", 100 => "Sáng đặc", 0 => "Kính trong", -99..=-56 => "Tối", 56..=99 => "Sáng", _ if light => "Sáng trong", _ => "Tối trong" } }
@@ -283,7 +283,7 @@ impl Ui {
                     // One of the two rules at a time: while "Tự khớp" is on, a single voice is not chosen; a single voice switches it off.
                     // A language other than Vietnamese shows its own two voices, with where each comes from; choosing one plays a sample in it.
                     if let Some((_, sl)) = self.slots.iter().find(|(l, _)| *l == p.reply) {
-                        for (i, sl) in sl.iter().enumerate() { tile(i + 1, false, Act::Slot(sl.male), &i18n::tr(&p.lang, if sl.male { "Nam" } else { "Nữ" }), &i18n::tr(&p.lang, badge(sl))); }
+                        for (i, sl) in sl.iter().enumerate() { tile(i + 1, false, Act::Slot(sl.male), &i18n::tr(&p.lang, if sl.male { "Nam" } else { "Nữ" }), &i18n::tr(&p.lang, &badge(sl))); }
                     } else {
                         for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate().take(13) { let on = !p.match_voices && o.name == p.voice; let busy = on && self.s.sampling.load(Relaxed);
                             tile(i + 1, on, Act::Voice(o.name.clone()), &if busy { format!("♪ {}", o.name) } else { o.name.clone() }, &format!("{} · {}", i18n::tr(&p.lang, if o.gender == Male { "Nam" } else { "Nữ" }), i18n::tr(&p.lang, match o.region { North => "Bắc", Central => "Trung", South => "Nam bộ" }))); }
@@ -602,7 +602,8 @@ impl Ui {
                 let (ui, r) = { let p = s.prefs.lock().unwrap(); (p.lang.clone(), p.reply.clone()) };
                 if let Some((_, sl)) = self.slots.iter().find(|(l, _)| *l == r) {
                     let sl = &sl[if male { 0 } else { 1 }];
-                    s.log(format!("voice_pick ui_lang={ui} slot_id={r}:{} resolved_voice={} provider={}", if male { "male" } else { "female" }, sl.voice, sl.provider));
+                    let provider = match sl.availability { "piper_ready" => "piper", "unavailable" => "none", _ => "os" };
+                    s.log(format!("voice_pick ui_lang={ui} slot_id={r}:{} resolved_voice={} provider={provider} model={} availability={}", if male { "male" } else { "female" }, sl.voice, sl.model, sl.availability));
                     let mut say = Say::asked(voices::sample(&r).to_string()); say.lang = r.clone(); say.who = Some((0, Some(male), true)); let _ = self.say.send(say);
                 }
                 self.dirty = Some(Instant::now());
