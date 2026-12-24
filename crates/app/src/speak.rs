@@ -27,7 +27,7 @@ pub fn run(s: Arc<Shared>, rx: Receiver<Say>) {
 fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cast) -> std::io::Result<()> {
     let mut child = worker(s, "tts.py")?;
     // The registry is read once per session; each language and gender is logged once when it falls back to a system voice.
-    let reg = crate::voices::load(&s.root); let mut logged = std::collections::HashSet::new(); let mut piper: Option<Piper> = None; let mut own: Option<Piper> = None;
+    let reg = crate::voices::load(&s.root); let mut logged = std::collections::HashSet::new(); let mut piper: Option<Piper> = None; let mut own: Option<Piper> = None; let mut warm_failed = false;
     let (mut stdin, mut out) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
     let (ftx, frx) = channel();
     std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if ftx.send(f).is_err() { break; } });
@@ -36,6 +36,9 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
     let mut now: Option<(Say, Tempo, bool)> = None; let mut ready = false;
     while !s.quit.load(Relaxed) {
         while let Ok(x) = rx.try_recv() { queue.push_back(x); }
+        // "Giọng của tôi": the worker starts when the switch is on, so its models load before the first English reply.
+        if s.prefs.lock().unwrap().clone { if own.is_none() && !warm_failed { match start_worker(s, &mut own, clone_start) { Ok(()) => s.log("clone worker warming up".to_string()), Err(e) => { warm_failed = true; s.log(format!("clone worker not started: {e}")); } } } }
+        else { warm_failed = false; if let Some(mut c) = own.take() { sys::kill(&mut c.child); } }
         if !s.may_speak() {
             if now.take().is_some() { stdin.write_all(b"{\"cancel\": true}\n")?; stdin.flush()?; }
             queue.clear(); play.lock().unwrap().clear();
@@ -55,7 +58,6 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
                 tts::Decision::Speak { .. } if x.lang != "vi" => {
                     let male = x.who.and_then(|w| w.1);
                     let p = s.prefs.lock().unwrap().clone();
-                    if !p.clone { if let Some(mut c) = own.take() { sys::kill(&mut c.child); } }
                     // "Giọng của tôi" speaks English only; other languages say so once and keep the usual voices.
                     let clone_ok = p.clone && (x.lang == "en" || { fallback(s, &mut logged, &x.lang, male, "clone_unsupported"); false }) && {
                         match worker_sentence(s, &mut own, clone_start, (CLONE_FIRST_TIMEOUT_MS, CLONE_TIMEOUT_MS), x.id as u32, &x.text, "") {
@@ -115,7 +117,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
 const PIPER_TIMEOUT_MS: u64 = 8000;
 /// The first sentence of a new worker: the models are read from disk then.
 const PIPER_FIRST_TIMEOUT_MS: u64 = 40000;
-struct Piper { child: std::process::Child, stdin: std::process::ChildStdin, frames: Receiver<(u32, i32, Vec<f32>)> }
+struct Piper { child: std::process::Child, stdin: std::process::ChildStdin, frames: Receiver<(u32, i32, Vec<f32>)>, ready: bool }
 
 /// One sentence with a Piper voice of the registry, at 48 kHz mono. A failure or a stall stops the worker; the next sentence starts a new one.
 fn piper_sentence(s: &Arc<Shared>, piper: &mut Option<Piper>, id: u32, text: &str, voice: &str) -> Result<Vec<f32>, String> {
@@ -136,25 +138,30 @@ fn clone_start(s: &Shared) -> std::io::Result<std::process::Child> {
     sys::spawn(&mut c)
 }
 
-/// One sentence from a worker process, started on the first use. A failure or a stall stops it; the next sentence starts a new one.
+/// Starts a worker process into `piper` unless one is already running. Its models load in the background; its ready frame is read later.
+fn start_worker(s: &Arc<Shared>, piper: &mut Option<Piper>, start: fn(&Shared) -> std::io::Result<std::process::Child>) -> Result<(), String> {
+    if piper.is_some() { return Ok(()); }
+    let mut child = start(s).map_err(|e| e.to_string())?;
+    let stdin = child.stdin.take().unwrap(); let mut out = BufReader::new(child.stdout.take().unwrap());
+    let (tx, frames) = channel();
+    std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if tx.send(f).is_err() { break; } });
+    *piper = Some(Piper { child, stdin, frames, ready: false });
+    Ok(())
+}
+
+/// One sentence from a worker process. The worker may have been started early; until its ready frame arrives the longer wait applies.
 fn worker_sentence(s: &Arc<Shared>, piper: &mut Option<Piper>, start: fn(&Shared) -> std::io::Result<std::process::Child>, (first, steady): (u64, u64), id: u32, text: &str, voice: &str) -> Result<Vec<f32>, String> {
     let r = (|| -> Result<Vec<f32>, String> {
-        // A worker that has just started loads its models with the first sentence: that one may take longer.
-        let mut wait = Duration::from_millis(steady);
-        if piper.is_none() { wait = Duration::from_millis(first);
-            let mut child = start(s).map_err(|e| e.to_string())?;
-            let stdin = child.stdin.take().unwrap(); let mut out = BufReader::new(child.stdout.take().unwrap());
-            let (tx, frames) = channel();
-            std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if tx.send(f).is_err() { break; } });
-            *piper = Some(Piper { child, stdin, frames });
-        }
+        start_worker(s, piper, start)?;
         let p = piper.as_mut().unwrap();
+        let wait = Duration::from_millis(if p.ready { steady } else { first });
         writeln!(p.stdin, "{}", serde_json::json!({"id": id, "text": text, "voice": voice})).map_err(|e| e.to_string())?;
         p.stdin.flush().map_err(|e| e.to_string())?;
         let mut out = Vec::new();
         loop { match p.frames.recv_timeout(wait) {
             Ok((i, n, a)) if i == id => match n { 0 => return Ok(out), n if n > 0 => out.extend(a), _ => return Err("worker failed".into()) },
-            Ok(_) => {}   // the ready frame
+            Ok((_, -1, _)) => p.ready = true,
+            Ok(_) => {}
             Err(RecvTimeoutError::Timeout) => return Err("timeout".into()),
             Err(RecvTimeoutError::Disconnected) => return Err("worker stopped".into()),
         } }
