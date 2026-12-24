@@ -13,7 +13,8 @@ pub fn piper_voice(reg: &Value, lang: &str, male: Option<bool>) -> Result<String
     let gender = match male { Some(true) => "male", Some(false) => "female", None => "unknown" };
     // Languages with one model (ja, ko) route both genders through gender_routing; the others name the gender directly.
     let v = match male {
-        None => voices.values().find(|v| v.get("disabled_default").and_then(Value::as_bool) != Some(true)),
+        // Any voice will do; when every voice of the language is off, the first one says why.
+        None => voices.values().find(|v| v.get("disabled_default").and_then(Value::as_bool) != Some(true)).or_else(|| voices.values().next()),
         Some(_) => entry.get("gender_routing").and_then(|r| r.get(gender)).and_then(Value::as_str)
             .and_then(|k| voices.get(k)).or_else(|| voices.get(gender)),
     };
@@ -107,6 +108,13 @@ mod tests {
         assert_eq!(piper_voice(&r, "fr", Some(false)).as_deref(), Ok("fr_FR-siwis-medium"));
         assert_eq!(piper_voice(&r, "zh", Some(true)).as_deref(), Ok("zh_CN-chaowen-medium"));
         assert_eq!(piper_voice(&r, "ja", Some(false)).as_deref(), Ok("ja_JP-kokoro-medium"));
+    }
+
+    #[test]
+    fn an_unknown_speaker_gender_reports_the_model_state() {
+        let r = reg();
+        assert_eq!(piper_voice(&r, "ko", None), Err("disabled_default:ko_KR-kss-medium".into()));
+        assert!(piper_voice(&r, "de", None).unwrap().starts_with("de_DE-"));
     }
 
     #[test]
