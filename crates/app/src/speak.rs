@@ -74,7 +74,7 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
         let left = play.lock().unwrap().len() as u32 / 48;
         // With a microphone the app deafens itself while it speaks, so it waits for a pause instead of cutting people off.
         let polite = !s.mic.load(Relaxed) || s.heard_at.lock().unwrap().is_none_or(|t| t.elapsed() > Duration::from_millis(1100));
-        if ready && now.is_none() && left < 350 && polite { if let Some(mut x) = queue.pop_front() {
+        if ready && now.is_none() && left < PREFETCH_MS && polite { if let Some(mut x) = queue.pop_front() {
             // Clauses of one person that are already waiting are read in one go: it sounds more natural and takes less time.
             while !x.asked && x.lang == "vi" && queue.front().is_some_and(|y| !y.asked && y.lang == "vi" && y.who.map(|w| w.0) == x.who.map(|w| w.0) && x.text.len() + y.text.len() < 220)
                 && x.end.elapsed().as_millis() < c.tts_queue.max_age_ms as u128 { let y = queue.pop_front().unwrap(); x.text = format!("{} {}", x.text, y.text); x.who = y.who; }
@@ -143,6 +143,8 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
     drop(stdin); std::thread::sleep(Duration::from_millis(200)); sys::kill(&mut child); Ok(())
 }
 
+/// Audio still to play, in ms, below which the next sentence starts synthesis. One sentence is synthesized at a time (VRAM and the worker are shared), but it starts while the current one is still playing.
+const PREFETCH_MS: u32 = 1000;
 const FOREIGN_REPLY: [&str; 6] = ["en", "zh", "de", "ja", "fr", "ko"];
 /// The Piper worker is a separate process (GPL-3.0 code, kept out of this binary). Its frames arrive on a channel so that a stall can be timed out.
 const PIPER_TIMEOUT_MS: u64 = 8000;
