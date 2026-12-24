@@ -139,6 +139,17 @@
           "license": "CC0",
           "verified_gender": "unverified_male"
         }
+      },
+      "candidates": {
+        "xiao_ya": {
+          "id": "zh_CN-xiao_ya-medium",
+          "onnx": "zh/zh_CN-xiao_ya-medium.onnx",
+          "config": "zh/zh_CN-xiao_ya-medium.onnx.json",
+          "license": "BZNSYP dataset: Non-commercial use only; internal tests only",
+          "restricted": true,
+          "disabled_default": true,
+          "verified_gender": "unverified (median F0 253 Hz, between no verified male and female samples; needs listening test)"
+        }
       }
     },
     "ja": {
