@@ -596,7 +596,7 @@ impl Ui {
             Act::Menus => { let mut p = s.prefs.lock().unwrap(); p.skip_menus = !p.skip_menus; self.dirty = Some(Instant::now()); self.watcher.again(); }
             Act::Style(k) => { s.prefs.lock().unwrap().style = k; (self.t.veil.dark, self.t.veil.light) = palette(k, self.base); self.dirty = Some(Instant::now()); }
             Act::Pair => { { let mut p = s.prefs.lock().unwrap(); p.pair = !p.pair; } s.write_live(); self.dirty = Some(Instant::now()); }
-            Act::Own => { let on = { let mut p = s.prefs.lock().unwrap(); p.clone = !p.clone; p.clone }; s.write_live(); s.log(format!("voice_pick provider=clone state={}", if on { "on" } else { "off" })); if on { s.sampling.store(true, Relaxed); self.preview(voices::sample("en").to_string(), "en".into(), None); } self.dirty = Some(Instant::now()); }
+            Act::Own => { let on = { let mut p = s.prefs.lock().unwrap(); p.clone = !p.clone; p.clone }; s.write_live(); s.log(format!("voice_pick provider=clone state={}", if on { "on" } else { "off" })); if on { self.preview(voices::sample("en").to_string(), "en".into(), None); } self.dirty = Some(Instant::now()); }
             Act::Match => { let mut p = s.prefs.lock().unwrap(); p.match_voices = !p.match_voices; s.log(format!("match={}", p.match_voices)); self.dirty = Some(Instant::now()); }
             Act::Aloud => { if self.aloud.take().is_some() { s.sampling.store(false, Relaxed); } else { self.aloud = Some(vec![]); } s.log(format!("aloud={}", self.aloud.is_some())); }
             Act::Lang(k) => { s.prefs.lock().unwrap().lang = k.into(); s.log(format!("lang={k}")); self.dirty = Some(Instant::now()); }
@@ -631,7 +631,6 @@ impl Ui {
                     let sl = self.slot_grid(&r)[if male { 0 } else { 1 }].clone();
                     let provider = match sl.availability { "piper_ready" => "piper", "unavailable" => "none", _ => "os" };
                     s.log(format!("voice_pick ui_lang={ui} slot_id={r}:{} resolved_voice={} provider={provider} model={} availability={}", if male { "male" } else { "female" }, sl.voice, sl.model, sl.availability));
-                    s.sampling.store(true, Relaxed); // as the voice samples do: the sample is not cut off when listening is off
                     self.preview(voices::sample(&r).to_string(), r.clone(), Some((0, Some(male), true)));
                 }
                 self.dirty = Some(Instant::now());

@@ -38,10 +38,12 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
     let c = &s.cfg;
     let mut queue: VecDeque<Say> = VecDeque::new();
     let mut now: Option<(Say, Tempo, bool)> = None; let mut ready = false;
+    // A preview chosen by hand is spoken even when listening is off; this holds until the last of it has played.
+    let mut previewing = false;
     while !s.quit.load(Relaxed) {
         while let Ok(x) = rx.try_recv() {
             // A new preview replaces the older previews, the reply waiting behind them and the sound now playing.
-            if x.preview > 0 { queue.retain(|y| y.preview == 0); play.lock().unwrap().clear(); if now.take().is_some() { stdin.write_all(b"{\"cancel\": true}\n")?; stdin.flush()?; } }
+            if x.preview > 0 { previewing = true; queue.retain(|y| y.preview == 0); play.lock().unwrap().clear(); if now.take().is_some() { stdin.write_all(b"{\"cancel\": true}\n")?; stdin.flush()?; } }
             queue.push_back(x);
         }
         // "Giọng của tôi": the worker starts when the switch is on, so its models load before the first English reply.
@@ -54,7 +56,8 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
         // Each worker reports ready when its models are loaded; read that here, so a preview knows the worker can be used.
         for w in [piper.as_mut(), own.as_mut()].into_iter().flatten() { if !w.ready { while let Ok((_, n, _)) = w.frames.try_recv() { if n == -1 { w.ready = true; } } } }
         // A preview chosen by hand plays even when the app is not listening: only the other sounds are dropped then.
-        if !s.may_speak() && !queue.iter().any(|y| y.preview > 0) {
+        if previewing && !queue.iter().any(|y| y.preview > 0) && now.is_none() && play.lock().unwrap().is_empty() { previewing = false; }
+        if !s.may_speak() && !previewing {
             if now.take().is_some() { stdin.write_all(b"{\"cancel\": true}\n")?; stdin.flush()?; }
             queue.clear(); play.lock().unwrap().clear();
         }

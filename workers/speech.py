@@ -103,15 +103,11 @@ def translator():
         if lang not in ALLOWED: emit("skip", id=i, lang=lang); continue      # outside the list: no translation, no voice, no subtitle
         if lang != "vi": foreign = lang if lang in NAMES else foreign
         reply = live.get("reply", "auto")
-        if live.get("mic"):      # two-way: Vietnamese goes to the reply language (auto: the last foreign one), foreign comes back in Vietnamese
-            to = ("vi" if lang != "vi" else (foreign if reply == "auto" else reply))
-        else:                    # listening: everything goes to the chosen language; auto keeps Vietnamese
-            to = "vi" if reply == "auto" else reply
-            if lang != "vi":
-                # Two foreign languages in the last few clauses: two people speaking to each other. Each is translated into the other, and Vietnamese only stands by.
-                recent[:] = (recent + [lang])[-8:]; pair = sorted(set(recent))
-                # Only with the reply on auto: a chosen reply language is kept for every clause, so Vietnamese is never sent to another language.
-                if live.get("pair", True) and len(pair) == 2 and lang in pair and reply == "auto": to = pair[1] if lang == pair[0] else pair[0]
+        if lang != "vi":
+            # Two foreign languages in the last few clauses: two people speaking to each other (see target.pick).
+            recent[:] = (recent + [lang])[-8:]
+        pair = sorted(set(recent))
+        to = target.pick(lang, reply, bool(live.get("mic")), bool(live.get("pair", True)), pair, foreign)
         if to == lang: emit("vi", id=i, text=text, cues=cues(text), end=end, ms=0, lang=lang, same=True); continue      # already in that language: the original stays, nothing is translated or read again
         try:
             if to == "vi":
