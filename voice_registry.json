@@ -122,14 +122,13 @@
       "ui_badge": "piper_medium",
       "voices": {
         "female": {
-          "id": "zh_CN-huayan-medium",
-          "onnx": "zh/zh_CN-huayan-medium.onnx",
-          "config": "zh/zh_CN-huayan-medium.onnx.json",
-          "model_card": "zh/MODEL_CARD_zh_CN-huayan-medium.md",
-          "license": "Unknown (check card)",
+          "id": "zh_CN-xiao_ya-medium",
+          "onnx": "zh/zh_CN-xiao_ya-medium.onnx",
+          "config": "zh/zh_CN-xiao_ya-medium.onnx.json",
+          "license": "BZNSYP dataset: Non-commercial use only; app is non-commercial",
           "restricted": true,
           "disabled_default": true,
-          "verified_gender": "female"
+          "verified_gender": "female (approved by ear, 2026-12-24)"
         },
         "male": {
           "id": "zh_CN-chaowen-medium",
@@ -141,14 +140,16 @@
         }
       },
       "candidates": {
-        "xiao_ya": {
-          "id": "zh_CN-xiao_ya-medium",
-          "onnx": "zh/zh_CN-xiao_ya-medium.onnx",
-          "config": "zh/zh_CN-xiao_ya-medium.onnx.json",
-          "license": "BZNSYP dataset: Non-commercial use only; internal tests only",
+        "huayan": {
+          "id": "zh_CN-huayan-medium",
+          "onnx": "zh/zh_CN-huayan-medium.onnx",
+          "config": "zh/zh_CN-huayan-medium.onnx.json",
+          "model_card": "zh/MODEL_CARD_zh_CN-huayan-medium.md",
+          "license": "Unknown (check card)",
           "restricted": true,
           "disabled_default": true,
-          "verified_gender": "unverified (median F0 253 Hz, between no verified male and female samples; needs listening test)"
+          "verified_gender": "female",
+          "candidates_note": "moved from the female slot on 2026-12-24"
         }
       }
     },

@@ -111,7 +111,7 @@ mod tests {
         assert_eq!(piper_voice(&r, "en", Some(true)), Err("disabled_default:en_US-ryan-medium".into()));
         assert_eq!(piper_voice(&r, "en", Some(false)), Err("disabled_default:en_US-amy-medium".into()));
         assert_eq!(piper_voice(&r, "fr", Some(true)), Err("disabled_default:fr_FR-tom-medium".into()));
-        assert_eq!(piper_voice(&r, "zh", Some(false)), Err("disabled_default:zh_CN-huayan-medium".into()));
+        assert_eq!(piper_voice(&r, "zh", Some(false)), Err("disabled_default:zh_CN-xiao_ya-medium".into()));
         assert_eq!(piper_voice(&r, "ko", Some(true)), Err("disabled_default:ko_KR-kss-medium".into()));
         assert_eq!(piper_voice(&r, "ko", Some(false)), Err("disabled_default:ko_KR-kss-medium".into()));
         assert_eq!(piper_voice(&r, "ja", Some(false)), Err("disabled_default:ja_JP-hi_fi_captain-medium".into()));
