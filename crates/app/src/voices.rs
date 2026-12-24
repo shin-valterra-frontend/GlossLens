@@ -6,6 +6,20 @@ pub fn load(root: &std::path::Path) -> Value {
     std::fs::read(root.join("voice_registry.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
 }
 
+/// The ids of every Piper voice that is enabled by default (or any voice, when `restricted` is not set), for the probe.
+pub fn enabled_ids(reg: &Value) -> Vec<String> {
+    let Some(langs) = reg.get("languages").and_then(Value::as_object) else { return Vec::new() };
+    langs.values().filter_map(|l| l.get("voices").and_then(Value::as_object)).flat_map(|vs| vs.values())
+        .filter(|v| v.get("disabled_default").and_then(Value::as_bool) != Some(true) && v.get("restricted").and_then(Value::as_bool) != Some(true))
+        .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string)).collect()
+}
+
+/// The Piper voice for this language and gender when it is enabled and the probe found it working; otherwise the reason it is not.
+pub fn usable(reg: &Value, lang: &str, male: Option<bool>, ready: &dyn Fn(&str) -> bool) -> Result<String, String> {
+    let id = piper_voice(reg, lang, male)?;
+    if ready(&id) { Ok(id) } else { Err(format!("piper_not_ready:{id}")) }
+}
+
 /// The Piper voice id for this language and gender when it is enabled, or the reason it is not.
 pub fn piper_voice(reg: &Value, lang: &str, male: Option<bool>) -> Result<String, String> {
     let Some(entry) = reg.get("languages").and_then(|l| l.get(lang)) else { return Err("no_registry_entry".into()) };
@@ -43,14 +57,14 @@ pub fn pick_os(list: &[OsVoice], lang: &str, male: Option<bool>) -> Option<(Stri
 }
 
 /// The grid's two slots for a language, male first. `os(male)` is the system voice for a gender, with whether it is male when known.
-pub fn slots(reg: &Value, lang: &str, os: &dyn Fn(bool) -> Option<(String, Option<bool>)>) -> [Slot; 2] {
+pub fn slots(reg: &Value, lang: &str, os: &dyn Fn(bool) -> Option<(String, Option<bool>)>, ready: &dyn Fn(&str) -> bool) -> [Slot; 2] {
     [true, false].map(|male| {
         let sys = os(male);
         let name = sys.as_ref().map(|s| s.0.trim_start_matches("Microsoft ").to_string()).unwrap_or_default();
-        match piper_voice(reg, lang, Some(male)) {
+        match usable(reg, lang, Some(male), ready) {
             Ok(id) => Slot { male, model: "active", availability: "piper_ready", voice: id },
             Err(r) => {
-                let model = if r.starts_with("disabled_default:") { "disabled_default" } else { "missing" };
+                let model = if r.starts_with("disabled_default:") { "disabled_default" } else if r.starts_with("piper_not_ready:") { "active" } else { "missing" };
                 let availability = match sys {
                     None => "unavailable",
                     Some((_, Some(g))) if g != male => "single_voice_fallback",
@@ -74,7 +88,7 @@ pub fn line(lang: &str, male: Option<bool>, os: Option<(String, Option<bool>)>, 
         None => ("none".to_string(), false),
     };
     let differs = if differs { ";os_gender_differs" } else { "" };
-    let model = if reason.starts_with("disabled_default:") { "disabled_default" } else if reason.starts_with("piper_error") { "active" } else { "missing" };
+    let model = if reason.starts_with("disabled_default:") { "disabled_default" } else if reason.starts_with("piper_error") || reason.starts_with("piper_not_ready") { "active" } else { "missing" };
     let availability = match &os {
         None => "unavailable",
         Some((_, Some(g))) if male.is_some_and(|m| m != *g) => "single_voice_fallback",
@@ -128,17 +142,17 @@ mod tests {
         let r = reg();
         // Korean: the Piper model is off by licence; the female slot has its own system voice, the male slot is served by that female voice.
         let heami = |_: bool| Some(("Microsoft Heami".to_string(), Some(false)));
-        let [m, f] = slots(&r, "ko", &heami);
+        let [m, f] = slots(&r, "ko", &heami, &|_| true);
         assert_eq!((m.model, m.availability, m.voice.as_str()), ("disabled_default", "single_voice_fallback", "Heami"));
         assert_eq!((f.model, f.availability, f.voice.as_str()), ("disabled_default", "os_fallback", "Heami"));
-        let [m, _] = slots(&r, "de", &|m| Some((if m { "Microsoft Stefan" } else { "Microsoft Hedda" }.to_string(), Some(m))));
+        let [m, _] = slots(&r, "de", &|m| Some((if m { "Microsoft Stefan" } else { "Microsoft Hedda" }.to_string(), Some(m))), &|_| true);
         assert_eq!((m.model, m.availability, m.voice.as_str()), ("active", "piper_ready", "de_DE-thorsten-medium"));
-        let [m, _] = slots(&r, "fr", &|_| Some(("Microsoft Hortense".into(), Some(false))));
+        let [m, _] = slots(&r, "fr", &|_| Some(("Microsoft Hortense".into(), Some(false))), &|_| true);
         assert_eq!((m.model, m.availability), ("disabled_default", "single_voice_fallback"));
-        let [m, f] = slots(&r, "en", &|m| Some((if m { "Microsoft David" } else { "Microsoft Zira" }.to_string(), Some(m))));
+        let [m, f] = slots(&r, "en", &|m| Some((if m { "Microsoft David" } else { "Microsoft Zira" }.to_string(), Some(m))), &|_| true);
         assert_eq!((m.model, m.availability, m.voice.as_str()), ("disabled_default", "os_fallback", "David"));
         assert_eq!((f.model, f.availability, f.voice.as_str()), ("disabled_default", "os_fallback", "Zira"));
-        let [m, f] = slots(&r, "es", &|_| None);
+        let [m, f] = slots(&r, "es", &|_| None, &|_| true);
         assert_eq!((m.model, m.availability, f.availability), ("missing", "unavailable", "unavailable"));
     }
 
@@ -179,7 +193,7 @@ mod tests {
         let r: Value = serde_json::from_str(include_str!("../../../voice_registry.json")).unwrap();
         for l in LANGS.iter().filter(|l| **l != "vi") {
             let os = |m: bool| pick_os(&list, l, Some(m));
-            for sl in slots(&r, l, &os) {
+            for sl in slots(&r, l, &os, &|_| true) {
                 assert!(["piper_ready", "os_fallback", "single_voice_fallback", "unavailable"].contains(&sl.availability), "{}", sl.availability);
                 assert!(["active", "disabled_default", "missing"].contains(&sl.model), "{}", sl.model);
             }
@@ -193,10 +207,21 @@ mod tests {
         let r: Value = serde_json::from_str(include_str!("../../../voice_registry.json")).unwrap();
         for l in LANGS.iter().filter(|l| **l != "vi") {
             let os = |m: bool| pick_os(&list, l, Some(m));
-            for sl in slots(&r, l, &os) {
+            for sl in slots(&r, l, &os, &|_| true) {
                 println!("MATRIX {l} {} {} {} {}", if sl.male { "male" } else { "female" }, sl.voice, sl.model, sl.availability);
             }
         }
+    }
+
+    #[test]
+    fn a_voice_the_probe_did_not_confirm_is_not_used() {
+        let r = reg();
+        assert_eq!(usable(&r, "de", Some(true), &|_| true).as_deref(), Ok("de_DE-thorsten-medium"));
+        assert_eq!(usable(&r, "de", Some(true), &|_| false), Err("piper_not_ready:de_DE-thorsten-medium".into()));
+        let os = |m: bool| Some((if m { "Microsoft Stefan" } else { "Microsoft Hedda" }.to_string(), Some(m)));
+        let [m, _] = slots(&r, "de", &os, &|_| false);
+        assert_eq!((m.model, m.availability, m.voice.as_str()), ("active", "os_fallback", "Stefan"));
+        assert!(enabled_ids(&r).contains(&"de_DE-thorsten-medium".to_string()) && !enabled_ids(&r).contains(&"ko_KR-kss-medium".to_string()));
     }
 
     #[test]

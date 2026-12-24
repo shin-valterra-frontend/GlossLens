@@ -32,6 +32,15 @@ for line in sys.stdin.buffer:
         m = json.loads(line)
     except ValueError:
         continue
+    if "probe" in m:   # the owner's computer: which voices really speak; written to data/piper_probe.json, nothing is spoken
+        res = {}
+        for name in m["probe"]:
+            try:
+                list(voice(name).synthesize("test")); res[name] = "ok"
+            except Exception as e:
+                res[name] = f"error: {e}"
+        with open(os.path.join(ROOT, "data", "piper_probe.json"), "w", encoding="utf-8") as f: json.dump(res, f, ensure_ascii=False)
+        continue
     try:
         v = voice(m["voice"])
         for chunk in v.synthesize(m["text"]):

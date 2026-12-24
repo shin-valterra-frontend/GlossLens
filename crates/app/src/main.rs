@@ -36,6 +36,7 @@ fn main() {
     { let s = s.clone(); std::thread::spawn(move || s.pager()); }
     let a = { let s = s.clone(); std::thread::spawn(move || if !ui_only { listen::run(s, tx) }) };
     let b = { let s = s.clone(); std::thread::spawn(move || if !ui_only { speak::run(s, rx) }) };
+    if !ui_only { speak::probe_piper(s.clone()); }
     // For tests: KD_PANEL=1 opens the gallery, KD_AUTO=on starts translating at once, KD_EXIT=<seconds> quits by itself and ignores the mouse.
     if std::env::var("KD_AUTO").is_ok() { let _ = el.create_proxy().send_event(Wake::Toggle); }
     if std::env::var("KD_SOURCE").is_ok_and(|v| v == "mic") { s.mic.store(true, Relaxed); s.write_live(); }

@@ -56,6 +56,8 @@ fn speaker_line(ui: &str, s: Option<(bool, bool)>) -> String {
     let who = match s { Some((male, true)) => i18n::tr(ui, if male { "Nam" } else { "Nữ" }), _ => i18n::tr(ui, "Tự động") };
     format!("{}: {who}", i18n::tr(ui, "Người nói"))
 }
+/// The languages other than Vietnamese, which have their own two voices in the grid.
+const FOREIGN: [&str; 6] = ["en", "zh", "de", "ja", "fr", "ko"];
 /// What a slot of the voice grid says about its voice: from where it comes, and when only one voice stands for it.
 fn badge(s: &voices::Slot) -> String {
     match s.availability { "piper_ready" => "Piper".into(), "single_voice_fallback" => "1 giọng".into(), "os_fallback" => format!("OS · {}", s.voice), _ => "Chưa có giọng".into() }
@@ -97,18 +99,23 @@ pub struct Ui {
     fits: RefCell<HashMap<u64, Rich>>, born: RefCell<HashMap<String, Instant>>, /** when the page under the glass had been read */ frost: Cell<Option<Instant>>, chips: RefCell<Vec<Node>>, cur: Option<String>, lift: Option<(String, Instant)>,
     /// The page is being read out: what has been handed to the voice so far.
     aloud: Option<Vec<String>>,
-    /// The voice slots of each foreign language, read once from voice_registry.json and the system's voices.
-    slots: Vec<(String, [voices::Slot; 2])>,
+    /// The registry, and the system's voices, read once; the slots of a language are worked out from them and the probe each time they show.
+    reg: serde_json::Value, os: Vec<voices::OsVoice>,
     /// Test runs only: the window stays off the screen (KD_AWAY) and reads the drawn desktop instead of the real one.
     away: bool, sent: bool,
 }
 
 impl Ui {
+    /// The two voice slots of a foreign language, as they stand now: the Piper voices the probe found working, and the system voices.
+    fn slot_grid(&self, lang: &str) -> [voices::Slot; 2] {
+        let ready = self.s.piper_ok.lock().unwrap().clone();
+        voices::slots(&self.reg, lang, &|m| voices::pick_os(&self.os, lang, Some(m)), &|id| ready.as_ref().is_some_and(|set| set.contains(id)))
+    }
     pub fn new(s: Arc<Shared>, mut t: Tokens, say: Sender<Say>, page_out: Sender<Page>) -> Self {
         let base = (t.veil.dark, t.veil.light); let style = s.prefs.lock().unwrap().style; (t.veil.dark, t.veil.light) = palette(style, base);
         let reg = voices::load(&s.root);
-        let slots = ["en", "zh", "de", "ja", "fr", "ko"].into_iter().map(|l| (l.to_string(), voices::slots(&reg, l, &|m| sys::os_voice(l, Some(m))))).collect();
-        Self { s, t, base, slots, say, g: None, anim: HashMap::new(), hover: None, down: None, near: true, near_at: Instant::now(), through: false, panel: false, tucked: false, pressed: false,
+        let os = sys::os_list();
+        Self { s, t, base, reg, os, say, g: None, anim: HashMap::new(), hover: None, down: None, near: true, near_at: Instant::now(), through: false, panel: false, tucked: false, pressed: false,
             shoot: None, knob: None, tab: 0, finger: None, shift: false, focus: false, slider_at: Cell::new(Instant::now()), slider_a: Cell::new(1.0), slider_seen: Cell::new(Instant::now()), page: std::env::var("KD_PAGE").ok(), step_at: Instant::now() + Duration::from_millis(2500),
             // Either names split by commas, or @file with one JSON object per line (see tools/make_demo.py).
             steps: std::env::var("KD_STEPS").map(|s| match s.strip_prefix('@') { Some(f) => std::fs::read_to_string(f).unwrap().lines().rev().map(String::from).collect(), None => s.split(',').rev().map(String::from).collect() }).unwrap_or_default(),
@@ -292,7 +299,7 @@ impl Ui {
                     tile(0, p.match_voices, Act::Match, "Tự khớp", "mỗi người 1 giọng");
                     // One of the two rules at a time: while "Tự khớp" is on, a single voice is not chosen; a single voice switches it off.
                     // A language other than Vietnamese shows its own two voices, with where each comes from; choosing one plays a sample in it.
-                    if let Some((_, sl)) = self.slots.iter().find(|(l, _)| *l == p.reply) {
+                    if FOREIGN.contains(&p.reply.as_str()) { let sl = self.slot_grid(&p.reply);
                         for (i, sl) in sl.iter().enumerate() { tile(i + 1, false, Act::Slot(sl.male), &i18n::tr(&p.lang, if sl.male { "Nam" } else { "Nữ" }), &i18n::tr(&p.lang, &badge(sl))); }
                     } else {
                         for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate().take(13) { let on = !p.match_voices && o.name == p.voice; let busy = on && self.s.sampling.load(Relaxed);
@@ -610,8 +617,8 @@ impl Ui {
             }
             Act::Slot(male) => {
                 let (ui, r) = { let p = s.prefs.lock().unwrap(); (p.lang.clone(), p.reply.clone()) };
-                if let Some((_, sl)) = self.slots.iter().find(|(l, _)| *l == r) {
-                    let sl = &sl[if male { 0 } else { 1 }];
+                if FOREIGN.contains(&r.as_str()) {
+                    let sl = self.slot_grid(&r)[if male { 0 } else { 1 }].clone();
                     let provider = match sl.availability { "piper_ready" => "piper", "unavailable" => "none", _ => "os" };
                     s.log(format!("voice_pick ui_lang={ui} slot_id={r}:{} resolved_voice={} provider={provider} model={} availability={}", if male { "male" } else { "female" }, sl.voice, sl.model, sl.availability));
                     let mut say = Say::asked(voices::sample(&r).to_string()); say.lang = r.clone(); say.who = Some((0, Some(male), true)); let _ = self.say.send(say);

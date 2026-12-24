@@ -55,7 +55,8 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
                 tts::Decision::Speak { .. } if x.lang != "vi" => {
                     let male = x.who.and_then(|w| w.1);
                     // The Piper voice of the registry when it is enabled; otherwise, or when Piper fails, the system voice.
-                    let sent = match crate::voices::piper_voice(&reg, &x.lang, male) {
+                    let ready_set = s.piper_ok.lock().unwrap().clone(); let ready = |id: &str| ready_set.as_ref().is_some_and(|set| set.contains(id));
+                    let sent = match crate::voices::usable(&reg, &x.lang, male, &ready) {
                         Ok(id) => match piper_sentence(s, &mut piper, x.id as u32, &x.text, &id) {
                             Ok(a) => { s.log(format!("reply {} in {}, {} ms of sound, piper {id}", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); true }
                             Err(e) => { fallback(s, &mut logged, &x.lang, male, &format!("piper_error:{e}")); false }
@@ -128,6 +129,24 @@ fn piper_sentence(s: &Arc<Shared>, piper: &mut Option<Piper>, id: u32, text: &st
     })();
     if r.is_err() { if let Some(mut p) = piper.take() { sys::kill(&mut p.child); } }
     r
+}
+
+/// Starts the Piper worker once, asks it to try every enabled voice, and keeps the ones that work. The grid and the speaking path read the result; until then no Piper voice is used.
+pub fn probe_piper(s: Arc<Shared>) {
+    std::thread::spawn(move || {
+        let reg = crate::voices::load(&s.root); let names = crate::voices::enabled_ids(&reg);
+        let Ok(mut child) = worker(&s, "piper_worker.py") else { *s.piper_ok.lock().unwrap() = Some(Default::default()); return };
+        let mut stdin = child.stdin.take().unwrap();
+        let _ = writeln!(stdin, "{}", serde_json::json!({"probe": names})); drop(stdin);
+        let _ = child.wait();
+        let res: std::collections::HashMap<String, String> = std::fs::read(s.root.join("data/piper_probe.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let ok: std::collections::HashSet<String> = res.iter().filter(|(_, v)| *v == "ok").map(|(k, _)| k.clone()).collect();
+        let mut bad: Vec<String> = res.iter().filter(|(_, v)| *v != "ok").map(|(k, v)| format!("{k} ({v})")).collect(); bad.sort();
+        let mut good: Vec<&String> = ok.iter().collect(); good.sort();
+        s.log(format!("piper_probe ok: {good:?}; not ready: {bad:?}"));
+        *s.piper_ok.lock().unwrap() = Some(ok);
+        s.edit(|_| {});
+    });
 }
 
 /// Logs why a foreign sentence uses the system voice, once per language and gender.
