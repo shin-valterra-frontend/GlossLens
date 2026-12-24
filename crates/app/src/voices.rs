@@ -79,7 +79,8 @@ pub fn slots(reg: &Value, lang: &str, os: &dyn Fn(bool) -> Option<(String, Optio
 }
 
 /// A short hello in the language, played when its voice slot is chosen.
-pub fn sample(lang: &str) -> &'static str { match lang { "zh" => "你好。", "de" => "Hallo.", "ja" => "こんにちは。", "fr" => "Bonjour.", "ko" => "안녕하세요.", _ => "Hello." } }
+/// The short sentence a voice is previewed with, in its language.
+pub fn sample(lang: &str) -> &'static str { match lang { "en" => "Hello, this is a voice preview.", "vi" => "Xin chào, đây là giọng thử.", "zh" => "你好，这是语音试听。", "ja" => "こんにちは、音声の試聴です。", "ko" => "안녕하세요, 음성 미리듣기입니다.", "fr" => "Bonjour, voici un aperçu de la voix.", "de" => "Hallo, das ist eine Stimmvorschau.", _ => "Hello." } }
 
 /// One log line for a foreign sentence that falls back to the system voice `os` (name, male or None when unknown), with the model state and availability of the slot.
 pub fn line(lang: &str, male: Option<bool>, os: Option<(String, Option<bool>)>, reason: &str) -> String {

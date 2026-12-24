@@ -331,6 +331,11 @@ impl Ui {
     /// How much of the page's colour the reading glass takes: the same sheet as the subtitle card, from clear glass at 0 to solid at both ends. None over the bare original.
     fn cover_of(&self, p: &config::Prefs) -> f32 { if p.view < 2 { self.t.veil.at(self.t.veil.card, self.tone()) } else { 0.0 } }
     /// Puts the words of the app into the language chosen for them. Names, translations and what stands on the page are left alone.
+    /// Plays one sample on the preview: each click numbers its sample, so the newest one replaces the older ones.
+    fn preview(&self, text: String, lang: String, who: Option<(u32, Option<bool>, bool)>) {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, Relaxed) + 1; let _ = self.say.send(Say::preview(text, lang, who, seq));
+    }
     fn localise(&self, v: &mut [Node]) {
         let lang = self.s.prefs.lock().unwrap().lang.clone(); let one = |t: &str| match t.split_once(' ') { Some((n, w)) if n.bytes().all(|b| b.is_ascii_digit()) => format!("{n} {}", i18n::tr(&lang, w)), _ => i18n::tr(&lang, t) };
         for n in v.iter_mut().filter(|n| !n.label.is_empty() && !matches!(n.key, 180..=189 | 221..=239 | 260..=275)) {
@@ -591,7 +596,7 @@ impl Ui {
             Act::Menus => { let mut p = s.prefs.lock().unwrap(); p.skip_menus = !p.skip_menus; self.dirty = Some(Instant::now()); self.watcher.again(); }
             Act::Style(k) => { s.prefs.lock().unwrap().style = k; (self.t.veil.dark, self.t.veil.light) = palette(k, self.base); self.dirty = Some(Instant::now()); }
             Act::Pair => { { let mut p = s.prefs.lock().unwrap(); p.pair = !p.pair; } s.write_live(); self.dirty = Some(Instant::now()); }
-            Act::Own => { { let mut p = s.prefs.lock().unwrap(); p.clone = !p.clone; } s.write_live(); s.log(format!("voice_pick provider=clone state={}", if s.prefs.lock().unwrap().clone { "on" } else { "off" })); self.dirty = Some(Instant::now()); }
+            Act::Own => { let on = { let mut p = s.prefs.lock().unwrap(); p.clone = !p.clone; p.clone }; s.write_live(); s.log(format!("voice_pick provider=clone state={}", if on { "on" } else { "off" })); if on { self.preview(voices::sample("en").to_string(), "en".into(), None); } self.dirty = Some(Instant::now()); }
             Act::Match => { let mut p = s.prefs.lock().unwrap(); p.match_voices = !p.match_voices; s.log(format!("match={}", p.match_voices)); self.dirty = Some(Instant::now()); }
             Act::Aloud => { if self.aloud.take().is_some() { s.sampling.store(false, Relaxed); } else { self.aloud = Some(vec![]); } s.log(format!("aloud={}", self.aloud.is_some())); }
             Act::Lang(k) => { s.prefs.lock().unwrap().lang = k.into(); s.log(format!("lang={k}")); self.dirty = Some(Instant::now()); }
@@ -626,7 +631,7 @@ impl Ui {
                     let sl = self.slot_grid(&r)[if male { 0 } else { 1 }].clone();
                     let provider = match sl.availability { "piper_ready" => "piper", "unavailable" => "none", _ => "os" };
                     s.log(format!("voice_pick ui_lang={ui} slot_id={r}:{} resolved_voice={} provider={provider} model={} availability={}", if male { "male" } else { "female" }, sl.voice, sl.model, sl.availability));
-                    let mut say = Say::asked(voices::sample(&r).to_string()); say.lang = r.clone(); say.who = Some((0, Some(male), true)); let _ = self.say.send(say);
+                    self.preview(voices::sample(&r).to_string(), r.clone(), Some((0, Some(male), true)));
                 }
                 self.dirty = Some(Instant::now());
             }
@@ -636,7 +641,7 @@ impl Ui {
                 // The introduction is in the chosen reply language when it is one of the seven; otherwise in Vietnamese.
                 let r = s.prefs.lock().unwrap().reply.clone(); let lang = if ["en", "zh", "de", "ja", "fr", "ko"].contains(&r.as_str()) { r } else { "vi".to_string() };
                 let text = match lang.as_str() { "en" => format!("Hello, I'm {v}."), "zh" => format!("你好，我是{v}。"), "de" => format!("Hallo, ich bin {v}."), "ja" => format!("こんにちは、{v}です。"), "fr" => format!("Bonjour, je suis {v}."), "ko" => format!("안녕하세요, 저는 {v}입니다."), _ => format!("Xin chào, tôi là {v}.") };
-                let mut say = Say::asked(text); say.lang = lang; let _ = self.say.send(say);
+                self.preview(text, lang, None);
             }
         }
         if let Some(g) = &self.g { g.win.request_redraw(); }

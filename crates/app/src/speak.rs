@@ -8,8 +8,12 @@ use std::time::{Duration, Instant};
 
 pub struct Say { pub id: u64, pub text: String, pub end: Instant, pub lang: String,
     /// Number of the person who said it, whether it is a man, when that is known, and whether that is settled.
-    pub who: Option<(u32, Option<bool>, bool)>, /** asked for by hand, so never too old */ pub asked: bool }
-impl Say { pub fn asked(text: String) -> Self { Self { id: u32::MAX as u64, text, end: Instant::now(), lang: "vi".into(), who: None, asked: true } } }
+    pub who: Option<(u32, Option<bool>, bool)>, /** asked for by hand, so never too old */ pub asked: bool,
+    /** a preview of a voice chosen by hand: 0 for none, else the number of the click; a newer one replaces it */ pub preview: u64 }
+impl Say {
+    pub fn asked(text: String) -> Self { Self { id: u32::MAX as u64, text, end: Instant::now(), lang: "vi".into(), who: None, asked: true, preview: 0 } }
+    pub fn preview(text: String, lang: String, who: Option<(u32, Option<bool>, bool)>, seq: u64) -> Self { Self { id: u32::MAX as u64, text, end: Instant::now(), lang, who, asked: true, preview: seq } }
+}
 type Play = Arc<Mutex<VecDeque<f32>>>;
 
 pub fn run(s: Arc<Shared>, rx: Receiver<Say>) {
@@ -35,10 +39,16 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
     let mut queue: VecDeque<Say> = VecDeque::new();
     let mut now: Option<(Say, Tempo, bool)> = None; let mut ready = false;
     while !s.quit.load(Relaxed) {
-        while let Ok(x) = rx.try_recv() { queue.push_back(x); }
+        while let Ok(x) = rx.try_recv() {
+            // A new preview replaces the older previews, the reply waiting behind them and the sound now playing.
+            if x.preview > 0 { queue.retain(|y| y.preview == 0); play.lock().unwrap().clear(); if now.take().is_some() { stdin.write_all(b"{\"cancel\": true}\n")?; stdin.flush()?; } }
+            queue.push_back(x);
+        }
         // "Giọng của tôi": the worker starts when the switch is on, so its models load before the first English reply.
         if s.prefs.lock().unwrap().clone { if own.is_none() && !warm_failed { match start_worker(s, &mut own, clone_start) { Ok(()) => s.log("clone worker warming up".to_string()), Err(e) => { warm_failed = true; s.log(format!("clone worker not started: {e}")); } } } }
         else { warm_failed = false; if let Some(mut c) = own.take() { sys::kill(&mut c.child); } }
+        // The worker reports ready when its models are loaded; read that here, so a preview knows the worker can be used.
+        if let Some(w) = own.as_mut() { if !w.ready { while let Ok((_, n, _)) = w.frames.try_recv() { if n == -1 { w.ready = true; } } } }
         if !s.may_speak() {
             if now.take().is_some() { stdin.write_all(b"{\"cancel\": true}\n")?; stdin.flush()?; }
             queue.clear(); play.lock().unwrap().clear();
@@ -59,7 +69,10 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
                     let male = x.who.and_then(|w| w.1);
                     let p = s.prefs.lock().unwrap().clone();
                     // "Giọng của tôi" speaks English only; other languages say so once and keep the usual voices.
-                    let clone_ok = p.clone && (x.lang == "en" || { fallback(s, &mut logged, &x.lang, male, "clone_unsupported"); false }) && {
+                    // Until the worker has loaded its models it is not used: a preview falls back to the system voice and says so.
+                    let warming = x.preview > 0 && p.clone && x.lang == "en" && !own.as_ref().is_some_and(|w| w.ready);
+                    if warming { fallback(s, &mut logged, &x.lang, male, "clone_warming"); }
+                    let clone_ok = p.clone && !warming && (x.lang == "en" || { fallback(s, &mut logged, &x.lang, male, "clone_unsupported"); false }) && {
                         match worker_sentence(s, &mut own, clone_start, (CLONE_FIRST_TIMEOUT_MS, CLONE_TIMEOUT_MS), x.id as u32, &x.text, "") {
                             Ok(a) => { s.log(format!("reply {} in {}, {} ms of sound, clone", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); true }
                             Err(e) => { fallback(s, &mut logged, &x.lang, male, &format!("clone_error:{e}")); false }
