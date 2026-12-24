@@ -9,7 +9,9 @@ pub fn load(root: &std::path::Path) -> Value {
 /// The ids of every Piper voice that is enabled by default (or any voice, when `restricted` is not set), for the probe.
 pub fn enabled_ids(reg: &Value) -> Vec<String> {
     let Some(langs) = reg.get("languages").and_then(Value::as_object) else { return Vec::new() };
-    langs.values().filter_map(|l| l.get("voices").and_then(Value::as_object)).flat_map(|vs| vs.values())
+    // Only the languages whose voices are Piper models: Vietnamese has its own voices, which are not loaded here.
+    langs.values().filter(|l| l.get("provider").and_then(Value::as_str) == Some("piper_ipc"))
+        .filter_map(|l| l.get("voices").and_then(Value::as_object)).flat_map(|vs| vs.values())
         .filter(|v| v.get("disabled_default").and_then(Value::as_bool) != Some(true) && v.get("restricted").and_then(Value::as_bool) != Some(true))
         .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string)).collect()
 }
@@ -222,6 +224,7 @@ mod tests {
         let [m, _] = slots(&r, "de", &os, &|_| false);
         assert_eq!((m.model, m.availability, m.voice.as_str()), ("active", "os_fallback", "Stefan"));
         assert!(enabled_ids(&r).contains(&"de_DE-thorsten-medium".to_string()) && !enabled_ids(&r).contains(&"ko_KR-kss-medium".to_string()));
+        assert!(!enabled_ids(&r).iter().any(|id| id.starts_with("vi_native")));
     }
 
     #[test]
