@@ -586,7 +586,10 @@ impl Ui {
             }
             Act::Voice(v) => {
                 { let mut p = s.prefs.lock().unwrap(); p.voice = v.clone(); p.match_voices = false; } self.dirty = Some(Instant::now()); s.sampling.store(true, Relaxed);
-                let _ = self.say.send(Say::asked(format!("Xin chào, tôi là {v}.")));
+                // The introduction is in the chosen reply language when it is one of the seven; otherwise in Vietnamese.
+                let r = s.prefs.lock().unwrap().reply.clone(); let lang = if ["en", "zh", "de", "ja", "fr", "ko"].contains(&r.as_str()) { r } else { "vi".to_string() };
+                let text = match lang.as_str() { "en" => format!("Hello, I'm {v}."), "zh" => format!("你好，我是{v}。"), "de" => format!("Hallo, ich bin {v}."), "ja" => format!("こんにちは、{v}です。"), "fr" => format!("Bonjour, je suis {v}."), "ko" => format!("안녕하세요, 저는 {v}입니다."), _ => format!("Xin chào, tôi là {v}.") };
+                let mut say = Say::asked(text); say.lang = lang; let _ = self.say.send(say);
             }
         }
         if let Some(g) = &self.g { g.win.request_redraw(); }
