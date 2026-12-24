@@ -66,6 +66,8 @@ pub fn no_voice(language: &str) -> String { format!("macOS chưa có giọng {la
 /// Reads a sentence with a voice installed in macOS. Gives a WAV file, or nothing when there is no voice for the language.
 /// The system's speech voices as text, for the log. Not read on the Mac yet.
 pub fn voices() -> Vec<String> { Vec::new() }
+/// The system voice for the fallback log. Not read on the Mac yet.
+pub fn os_voice(_lang: &str, _male: Option<bool>) -> Option<(String, Option<bool>)> { None }
 
 pub fn say(text: &str, lang: &str, _male: Option<bool>) -> Result<Option<Vec<u8>>, String> {
     let e = |e: std::io::Error| e.to_string(); let list = Command::new("/usr/bin/say").args(["-v", "?"]).output().map_err(e)?;

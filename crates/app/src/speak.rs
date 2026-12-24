@@ -26,6 +26,8 @@ pub fn run(s: Arc<Shared>, rx: Receiver<Say>) {
 
 fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cast) -> std::io::Result<()> {
     let mut child = worker(s, "tts.py")?;
+    // The registry is read once per session; each language and gender is logged once when it falls back to a system voice.
+    let reg = crate::voices::load(&s.root); let mut logged = std::collections::HashSet::new();
     let (mut stdin, mut out) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
     let (ftx, frx) = channel();
     std::thread::spawn(move || while let Ok(f) = read_frame(&mut out) { if ftx.send(f).is_err() { break; } });
@@ -50,9 +52,13 @@ fn session(s: &Arc<Shared>, rx: &Receiver<Say>, play: &Play, cast: &mut tts::Cas
             let age = if x.lang == "vi" && !x.asked { age } else { 0 }; // an answer is never dropped
             match tts::decide(age, if x.asked { 0 } else { queue.len() }, c.tts_queue.max_age_ms, c.tts_queue.tempo_max) {
                 tts::Decision::DropAudioKeepSub => { s.log(format!("voice {} dropped, age {age}ms", x.id)); s.edit(|t| if t.id == x.id { t.skipped = true }); }
-                tts::Decision::Speak { .. } if x.lang != "vi" => match foreign(&x.text, &x.lang, x.who.and_then(|w| w.1)) {
+                tts::Decision::Speak { .. } if x.lang != "vi" => {
+                    let male = x.who.and_then(|w| w.1);
+                    if logged.insert((x.lang.clone(), male)) { s.log(crate::voices::line(&reg, &x.lang, male, sys::os_voice(&x.lang, male))); }
+                    match foreign(&x.text, &x.lang, male) {
                     Ok(a) => { s.log(format!("reply {} in {}, {} ms of sound", x.id, x.lang, a.len() / 48)); play.lock().unwrap().extend(a); }
                     Err(e) => { s.log(format!("reply voice: {e}")); s.edit(|t| { t.vi.clear(); t.status = e }); }
+                    }
                 },
                 tts::Decision::Speak { tempo } => {
                     let p = s.prefs.lock().unwrap().clone(); let all = &c.tts_voice.voices; let mut n = all.iter().position(|v| v.name == p.voice).unwrap();

@@ -9,6 +9,7 @@ mod speak;
 mod state;
 mod sys;
 mod ui;
+mod voices;
 use state::*;
 use std::sync::{atomic::Ordering::*, mpsc::channel, Arc};
 

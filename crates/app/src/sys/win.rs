@@ -95,6 +95,15 @@ pub fn say(text: &str, lang: &str, male: Option<bool>) -> Result<Option<Vec<u8>>
     go().map_err(|e| e.to_string())
 }
 
+/// The system voice `say` would use for this language and gender: its name and whether it is male, when Windows says.
+pub fn os_voice(lang: &str, male: Option<bool>) -> Option<(String, Option<bool>)> {
+    use windows::Media::SpeechSynthesis::*;
+    let all: Vec<_> = SpeechSynthesizer::AllVoices().ok()?.into_iter().filter(|v| v.Language().is_ok_and(|l| l.to_string().starts_with(lang))).collect();
+    let want = male.map(|m| if m { VoiceGender::Male } else { VoiceGender::Female });
+    let v = all.iter().find(|v| want.is_some_and(|w| v.Gender().is_ok_and(|g| g == w))).or(all.first())?;
+    Some((v.DisplayName().ok()?.to_string(), v.Gender().ok().map(|g| g == VoiceGender::Male)))
+}
+
 /// The system's speech voices as text, for the log: name, language, gender.
 pub fn voices() -> Vec<String> {
     let go = || -> windows::core::Result<Vec<String>> { Ok(windows::Media::SpeechSynthesis::SpeechSynthesizer::AllVoices()?.into_iter().map(|v| format!("{} · {} · {:?}", v.DisplayName().map(|s| s.to_string()).unwrap_or_default(), v.Language().map(|s| s.to_string()).unwrap_or_default(), v.Gender().ok())).collect()) };
