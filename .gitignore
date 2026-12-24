@@ -16,3 +16,6 @@ __pycache__/
 /GlossLens.app
 /bin/GlossLens-mac.zip.part
 /out
+
+# Chinese phonemizer model, downloaded by the g2pw package into the working folder
+/g2pW/
