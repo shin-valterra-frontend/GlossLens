@@ -260,7 +260,8 @@ impl Ui {
                     let mut tile = |i: usize, on: bool, act, name: &str, sub: &str| { let (r, k) = (place(i), i as u16); v.push(Node { act: Some(act), ..glass(200 + k, r, pane(on), 11.0) });
                         v.push(Node { font, ..text(220 + k, [r[0], r[1] + 6.0, r[2], 24.0], name, 13.0, 1.0) }); v.push(text(240 + k, [r[0], r[1] + 30.0, r[2], 16.0], sub, 10.0, 0.95)); };
                     tile(0, p.match_voices, Act::Match, "Tự khớp", "mỗi người 1 giọng");
-                    for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate().take(13) { let on = o.name == p.voice; let busy = on && self.s.sampling.load(Relaxed);
+                    // One of the two rules at a time: while "Tự khớp" is on, a single voice is not chosen; a single voice switches it off.
+                    for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate().take(13) { let on = !p.match_voices && o.name == p.voice; let busy = on && self.s.sampling.load(Relaxed);
                         tile(i + 1, on, Act::Voice(o.name.clone()), &if busy { format!("♪ {}", o.name) } else { o.name.clone() }, &format!("{} · {}", if o.gender == Male { "Nam" } else { "Nữ" }, match o.region { North => "Bắc", Central => "Trung", South => "Nam bộ" })); } }
                 1 => for (i, f) in Font::ALL.iter().enumerate() { let (dx, dy) = (190.0 + 216.0 * (i % 3) as f32, 301.0 + 59.5 * (i / 3) as f32); let k = i as u16;
                     v.push(Node { act: Some(Act::Font(*f)), ..glass(41 + k, at(dx, dy, 208.0, 53.5), pane(*f == font), 12.0) });
@@ -569,7 +570,7 @@ impl Ui {
                 s.write_live(); self.dirty = Some(Instant::now());
             }
             Act::Voice(v) => {
-                s.prefs.lock().unwrap().voice = v.clone(); self.dirty = Some(Instant::now()); s.sampling.store(true, Relaxed);
+                { let mut p = s.prefs.lock().unwrap(); p.voice = v.clone(); p.match_voices = false; } self.dirty = Some(Instant::now()); s.sampling.store(true, Relaxed);
                 let _ = self.say.send(Say::asked(format!("Xin chào, tôi là {v}.")));
             }
         }
