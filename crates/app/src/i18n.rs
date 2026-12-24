@@ -99,6 +99,7 @@ const TEXT: &[Line] = &[
     ["Bản cho Mac chưa hạ được tiếng gốc", "The Mac version cannot lower the original sound yet", "Mac 版暂不能降低原声", "Mac संस्करण अभी मूल आवाज़ धीमी नहीं कर सकता", "La versión para Mac aún no baja el sonido original", "إصدار Mac لا يخفض الصوت الأصلي بعد", "La version Mac ne baisse pas encore le son original", "A versão para Mac ainda não baixa o som original", "Версия для Mac пока не приглушает исходный звук", "Mac 版は原音を下げられません", "Mac 버전은 아직 원음을 줄일 수 없습니다", "Die Mac-Version kann den Originalton noch nicht leiser stellen"],
     ["Đọc và dịch sang", "Read and translate into", "朗读并翻译成", "पढ़ें और अनुवाद करें", "Leer y traducir a", "القراءة والترجمة إلى", "Lire et traduire en", "Ler e traduzir para", "Читать и переводить на", "読み上げと翻訳の言語", "읽기 및 번역 언어", "Lesen und übersetzen in"],
     ["Tiếng Đức", "German", "德语", "जर्मन", "Alemán", "الألمانية", "Allemand", "Alemão", "Немецкий", "ドイツ語", "독일어", "Deutsch"],
+    ["Hai người nói hai thứ tiếng", "Two people, two languages", "两人两种语言", "दो लोग, दो भाषाएँ", "Dos personas, dos idiomas", "شخصان ولغتان", "Deux personnes, deux langues", "Duas pessoas, duas línguas", "Два человека, два языка", "二人が二言語で話す", "두 사람, 두 언어", "Zwei Personen, zwei Sprachen"],
     ["Nghe", "Listen", "听", "सुनें", "Escuchar", "استماع", "Écouter", "Ouvir", "Слушать", "聞く", "듣기", "Hören"],
 ];
 fn at(lang: &str) -> usize { LANGS.iter().position(|l| l.0 == lang).unwrap_or(0) }
@@ -140,7 +141,7 @@ mod tests {
     /// Every word written in the window's code must have a line, apart from a few that are not the app's own.
     #[test]
     fn no_word_of_the_window_is_forgotten() {
-        let has = |t: &str| TEXT.iter().any(|l| l[0] == t); let ui = include_str!("ui.rs"); let ui = &ui[..ui.find("#[cfg(test)]\nmod tests").unwrap()]; let mut n = 0;
+        let has = |t: &str| TEXT.iter().any(|l| l[0] == t); let ui = include_str!("ui.rs").replace("\r\n", "\n"); let ui = &ui[..ui.find("#[cfg(test)]\nmod tests").unwrap()]; let mut n = 0;
         for l in ui.lines().map(|l| l.split("// ").next().unwrap()).filter(|l| !l.trim_start().starts_with("///")) { for t in l.split('"').skip(1).step_by(2) {
             if t.is_ascii() || t.starts_with("Trước đây") || t.contains('{') || ["◢", "×", " •", " · ", "Phụ đề Việt"].contains(&t) { continue; } let t = t.replace("\\n", "\n"); for t in t.split(" · ") { n += 1; assert!(has(t), "{t}"); } } }
         assert!(n > 50); for t in crate::emph::STYLES { assert!(has(t), "{t}"); } for l in glass_tokens::Tokens::parse(include_str!("../../../glass.tokens.toml")).unwrap().look { assert!(has(&l.name), "{}", l.name); }

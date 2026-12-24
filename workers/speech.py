@@ -110,7 +110,7 @@ def translator():
             if lang != "vi":
                 # Two foreign languages in the last few clauses: two people speaking to each other. Each is translated into the other, and Vietnamese only stands by.
                 recent[:] = (recent + [lang])[-8:]; pair = sorted(set(recent))
-                if len(pair) == 2 and lang in pair and reply in ("auto", "vi"): to = pair[1] if lang == pair[0] else pair[0]
+                if live.get("pair", True) and len(pair) == 2 and lang in pair and reply in ("auto", "vi"): to = pair[1] if lang == pair[0] else pair[0]
         if to == lang: emit("vi", id=i, text=text, cues=cues(text), end=end, ms=0, lang=lang, same=True); continue      # already in that language: the original stays, nothing is translated or read again
         try:
             if to == "vi":

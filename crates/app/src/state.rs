@@ -96,7 +96,8 @@ impl Shared {
     /// Tells the speech worker which way to translate, and whether to mark what matters.
     pub fn write_live(&self) {
         let ideas = { let (style, what, _) = self.prefs.lock().unwrap().marks(false); style != crate::emph::NONE && what[2] };
-        let j = serde_json::json!({ "ideas": ideas, "mic": self.mic.load(Relaxed), "reading": self.modes.reading(), "reply": self.prefs.lock().unwrap().reply });
+        let (reply, pair) = { let p = self.prefs.lock().unwrap(); (p.reply.clone(), p.pair) };
+        let j = serde_json::json!({ "ideas": ideas, "mic": self.mic.load(Relaxed), "reading": self.modes.reading(), "reply": reply, "pair": pair });
         let _ = std::fs::write(self.live_file(), j.to_string());
     }
     pub fn save_prefs(&self) { self.prefs.lock().unwrap().save(&self.root.join("data/user_prefs.toml")); }

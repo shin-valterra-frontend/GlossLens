@@ -31,7 +31,7 @@ const ROUND: f32 = 26.0; const FOOT: f32 = 46.0; const STRIP: (f32, f32) = (736.
 const LOUD: u8 = 0; const KEEP: u8 = 1; const TONE: u8 = 2;
 
 #[derive(Clone, PartialEq)]
-enum Act { Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), /** the slider beside the reading glass: its tone, -100 at the foot to +100 at the top */ Tone, Drag }
+enum Act { Pair, Wake(Wake), Look(String), Font(Font), Voice(String), Reply(&'static str), /** one of the three knobs */ Knob(u8), /** puts a knob back to its usual place */ Usual(u8), /** page of the panel */ Tab(u8), /** hide or bring back the buttons */ Tuck, /** reading: next way to show it, hold still, read aloud, whole paragraphs, no menus */ View, Pause, Aloud, Menus, /** a voice for every speaker */ Match, /** reading: open the buttons for what stands out, choose how, choose what, show a phrase in the text */ Strip, Emph(u8), Stress(u8), Show(String), /** language of the buttons */ Lang(&'static str), /** edges being pulled: left 1, top 2, right 4, bottom 8 */ Grip(u8), /** the slider beside the reading glass: its tone, -100 at the foot to +100 at the top */ Tone, Drag }
 /// Holding the card itself, not one of its edges.
 const MOVE: u8 = 16;
 /// Value, 0 to 100, for a pointer at this distance from a knob's middle. In the gap at the bottom it stays at the end it is at, so it cannot jump to the other.
@@ -271,6 +271,7 @@ impl Ui {
                     // One row: the language the subtitles and the voice go to. The source is recognised by itself.
                     const OUT: [&str; 7] = ["vi", "en", "zh", "de", "ja", "fr", "ko"];
                     v.push(Node { left: true, ..text(130, at(176.0, 300.0, 680.0, 16.0), &i18n::tr(&p.lang, "Đọc và dịch sang"), 11.5, 0.95) });
+                    v.push(Node { label: i18n::tr(&p.lang, "Hai người nói hai thứ tiếng"), px: 13.0, font, act: Some(Act::Pair), ..glass(270, at(176.0, 378.0, 340.0, 40.0), pane(p.pair), 12.0) });
                     for (i, k) in OUT.into_iter().enumerate() { let name = if k == "de" { i18n::tr(&p.lang, "Tiếng Đức") } else { i18n::lang_name(&p.lang, k).to_string() }; v.push(Node { label: name, px: 13.0, font, act: Some(Act::Reply(k)), ..glass(260 + i as u16, at(176.0 + 94.0 * i as f32, 326.0, 88.0, 44.0), pane(k == p.reply || (k == "vi" && p.reply == "auto")), 12.0) }); } }
             }
         }
@@ -542,6 +543,7 @@ impl Ui {
             Act::Stress(k) => { let mut p = s.prefs.lock().unwrap(); let what = p.marks_mut(self.reading()).1; what[k as usize] ^= true; s.log(format!("stress={what:?}")); drop(p); s.write_live(); self.dirty = Some(Instant::now()); }
             Act::Show(t) => self.lift = Some((t, Instant::now())),
             Act::Menus => { let mut p = s.prefs.lock().unwrap(); p.skip_menus = !p.skip_menus; self.dirty = Some(Instant::now()); self.watcher.again(); }
+            Act::Pair => { { let mut p = s.prefs.lock().unwrap(); p.pair = !p.pair; } s.write_live(); self.dirty = Some(Instant::now()); }
             Act::Match => { let mut p = s.prefs.lock().unwrap(); p.match_voices = !p.match_voices; s.log(format!("match={}", p.match_voices)); self.dirty = Some(Instant::now()); }
             Act::Aloud => { if self.aloud.take().is_some() { s.sampling.store(false, Relaxed); } else { self.aloud = Some(vec![]); } s.log(format!("aloud={}", self.aloud.is_some())); }
             Act::Lang(k) => { s.prefs.lock().unwrap().lang = k.into(); s.log(format!("lang={k}")); self.dirty = Some(Instant::now()); }

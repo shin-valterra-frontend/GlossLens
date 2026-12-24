@@ -12,6 +12,8 @@ pub struct Prefs {
     pub match_voices: bool,
     /// Language for replies in microphone mode: "auto" answers in the last foreign language heard.
     pub reply: String,
+    /// Two foreign languages heard together: each is translated into the other, Vietnamese stands by.
+    pub pair: bool,
     /// Subtitle background, -100 solid dark, 0 clear, 100 solid light. High contrast in Windows is always solid dark.
     pub tone: i8,
     /// Light card with dark text. Kept because close to 0 it depends on which side the slider came from.
@@ -34,7 +36,7 @@ pub struct Prefs {
     pub card: Option<(i32, i32)>,
 }
 impl Default for Prefs { fn default() -> Self {
-    Self { lang: "vi".into(), look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, skip_menus: true, emphasis: 0, stress: [true, true, false], strip: true, sub_emphasis: 0, sub_stress: [true; 3], sub_strip: false, card: None } } }
+    Self { lang: "vi".into(), look: "blue".into(), font: "bevietnam".into(), voice: String::new(), match_voices: true, reply: "auto".into(), pair: true, tone: 0, light: false, keep: None, loud: 100, size: (900.0, 102.0), lens: (760.0, 520.0), lens_at: None, view: 0, skip_menus: true, emphasis: 0, stress: [true, true, false], strip: true, sub_emphasis: 0, sub_stress: [true; 3], sub_strip: false, card: None } } }
 
 pub const SIZE_MIN: (f32, f32) = (280.0, 56.0);
 pub const SIZE_MAX: (f32, f32) = (1380.0, 300.0);
