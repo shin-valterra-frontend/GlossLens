@@ -304,7 +304,7 @@ impl Ui {
                     // A language other than Vietnamese shows its own two voices, with where each comes from; choosing one plays a sample in it.
                     if FOREIGN.contains(&p.reply.as_str()) { let sl = self.slot_grid(&p.reply);
                         for (i, sl) in sl.iter().enumerate() { tile(i + 1, false, Act::Slot(sl.male), &i18n::tr(&p.lang, if sl.male { "Nam" } else { "Nữ" }), &i18n::tr(&p.lang, &badge(sl))); }
-                        if p.reply == "en" { tile(3, p.clone, Act::Own, "Giọng của tôi", "giọng bạn"); }
+                        if p.reply == "en" { tile(3, p.clone, Act::Own, &i18n::tr(&p.lang, "Giọng của tôi"), "giọng bạn"); }
                     } else {
                         for (i, o) in self.s.cfg.tts_voice.voices.iter().enumerate().take(13) { let on = !p.match_voices && o.name == p.voice; let busy = on && self.s.sampling.load(Relaxed);
                             tile(i + 1, on, Act::Voice(o.name.clone()), &if busy { format!("♪ {}", o.name) } else { o.name.clone() }, &format!("{} · {}", i18n::tr(&p.lang, if o.gender == Male { "Nam" } else { "Nữ" }), i18n::tr(&p.lang, match o.region { North => "Bắc", Central => "Trung", South => "Nam bộ" }))); }
